@@ -12,11 +12,12 @@ pub fn lex(input: &str) -> LexedString {
 
 /// lex the input to create a token stream, taking ownership of the input.
 pub fn lex_into(input: String) -> LexedString {
+    println!("\nStarting new lexer!\n");
     let mut lexer = Lexer::new(&input);
 
     let mut tokens = Vec::new();
     while let Some(token) = lexer.next() {
-        println!("token: {}", token.0);
+        println!("token: {}", input.get(token.1.clone()).unwrap());
         tokens.push(token);
     }
 
@@ -311,7 +312,11 @@ impl<'input> Lexer<'input> {
 
     // Skip comments and whitespace
     fn skip_whitespace(&mut self) {
-        if let Some(m) = self.whitespace.find(&self.input[self.pos..]) {
+        while let Some(m) = self.whitespace.find(&self.input[self.pos..]) {
+            if m.end() == 0 {
+                // When we reach a token
+                break;
+            }
             self.pos += m.end()
         }
     }
@@ -351,5 +356,26 @@ impl<'input> Lexer<'input> {
         self.pos += len;
 
         token
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn testing() {
+        let input = r"
+        fn   foo // hello int
+        {/*
+        */}
+        //
+        
+        /* foo bar baz */
+          ";
+        
+        // cargo test testing -- --nocapture to see print
+        for token in lex(input).iter() {
+            println!("{:?}, {}", token.0, token.1);
+        }
     }
 }
