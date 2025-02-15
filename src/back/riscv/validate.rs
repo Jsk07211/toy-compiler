@@ -67,10 +67,10 @@ fn check_registers(program: &Program<InfiniteRegister, Unvalidated>) -> Vec<Vali
 fn check_illegal_instructions(
     program: &Program<InfiniteRegister, Unvalidated>,
 ) -> Vec<ValidationError> {
-    use Instruction::*;
     use ArithOp::*;
     use Condition::*;
-    
+    use Instruction::*;
+
     program
         .functions
         .values()
@@ -78,21 +78,21 @@ fn check_illegal_instructions(
             f.basic_blocks
                 .values()
                 .flat_map(|bb| &bb.instructions)
-                .filter(|insn| {
-                    match insn {
-                        Instruction::Sd {
-                            dst: Global { .. },
-                            ..
-                        } => true,
-                            ArithI { op, rhs, .. } if matches!(op, Mul | Div | Sub) || rhs.abs() >= (1 << 11)
-                            => true,
-
-        SCmpZ {
-            cond: GreaterEq | LessEq,
-            ..
-        } => true,
-                        _ => false,
+                .filter(|insn| match insn {
+                    Instruction::Sd {
+                        dst: Global { .. }, ..
+                    } => true,
+                    ArithI { op, rhs, .. }
+                        if matches!(op, Mul | Div | Sub) || rhs.abs() >= (1 << 11) =>
+                    {
+                        true
                     }
+
+                    SCmpZ {
+                        cond: GreaterEq | LessEq,
+                        ..
+                    } => true,
+                    _ => false,
                 })
                 .cloned()
         })

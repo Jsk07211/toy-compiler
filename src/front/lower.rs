@@ -25,7 +25,7 @@ pub fn lower(_prog: ast::Program<Validated>) -> lir::Program {
 
 // SECTION: lowering utilities
 
-#[allow(dead_code)]  // remove after you implement this module
+#[allow(dead_code)] // remove after you implement this module
 struct Lower {
     funptrs: Map<lir::Id, Type>,
     structs: Map<lir::Id, Map<lir::Id, Type>>,
@@ -45,7 +45,7 @@ struct Lower {
     bb_ctr: i64,
 }
 
-#[allow(dead_code)]  // remove after you implement this module
+#[allow(dead_code)] // remove after you implement this module
 impl Lower {
     fn new() -> Self {
         Lower {
@@ -144,7 +144,10 @@ enum TvEntry {
 
 // SECTION: lowering implementation
 
-#[allow(dead_code, reason="You haven't implemented the parts of lowering using this")]
+#[allow(
+    dead_code,
+    reason = "You haven't implemented the parts of lowering using this"
+)]
 fn lower_stmts(low: &mut Lower, stmts: &[Stmt], loop_info: Option<(lir::Id, lir::Id)>) {
     for stmt in stmts {
         lower_stmt(low, stmt, loop_info);
@@ -153,7 +156,10 @@ fn lower_stmts(low: &mut Lower, stmts: &[Stmt], loop_info: Option<(lir::Id, lir:
 
 // Note: _loop_info keeps track of the header & exit labels for the innermost
 // loop we're in.
-#[allow(dead_code, reason="You haven't implemented the parts of lowering using this")]
+#[allow(
+    dead_code,
+    reason = "You haven't implemented the parts of lowering using this"
+)]
 fn lower_stmt(_low: &mut Lower, stmt: &Stmt, _loop_info: Option<(lir::Id, lir::Id)>) -> lir::Id {
     match stmt {
         Stmt::Assign(_, _) => todo!(),
@@ -166,8 +172,10 @@ fn lower_stmt(_low: &mut Lower, stmt: &Stmt, _loop_info: Option<(lir::Id, lir::I
     }
 }
 
-
-#[allow(dead_code, reason="You haven't implemented the parts of lowering using this")]
+#[allow(
+    dead_code,
+    reason = "You haven't implemented the parts of lowering using this"
+)]
 fn lower_exp(_low: &mut Lower, e: &Exp) -> lir::Id {
     match &**e {
         ast::ExpI::Val(_) => todo!(),
@@ -188,7 +196,10 @@ fn lower_exp(_low: &mut Lower, e: &Exp) -> lir::Id {
 //
 // const_insts: Instructions to initialize the locals for constants.
 // tv: The translation vector for the whole function.
-#[allow(dead_code, reason="You haven't implemented the parts of lowering using this")]
+#[allow(
+    dead_code,
+    reason = "You haven't implemented the parts of lowering using this"
+)]
 fn create_cfg(_const_insts: &[Inst], tv: &[TvEntry]) -> Map<lir::Id, lir::Block> {
     // Sentinel value for block names.  Use this for the names of the blocks we
     // don't know yet.

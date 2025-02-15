@@ -1,9 +1,6 @@
 //! type-checking Programs.
 
-use crate::{
-    front::ast::*,
-    utils::Unvalidated,
-};
+use crate::{front::ast::*, utils::Unvalidated};
 
 // SECTION: public interface
 

@@ -22,7 +22,10 @@ pub fn parse(stream: &LexedString) -> Result<Program<Unvalidated>, String> {
 
 /// possible parsing errors.
 #[derive(thiserror::Error, Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
-#[allow(dead_code, reason = "Remove this when you add parser code that emits all the cases")]
+#[allow(
+    dead_code,
+    reason = "Remove this when you add parser code that emits all the cases"
+)]
 enum ParseError {
     #[error("empty token stream, nothing to parse")]
     EmptyTokenStream,

@@ -149,7 +149,8 @@ impl CodeGen {
         self.param_registers = todo!();
         self.locals = todo!("calculate the location of each local");
 
-        let mut basic_blocks: Map<Id, BasicBlock<InfiniteRegister>> = todo!("Generate basic blocks");
+        let mut basic_blocks: Map<Id, BasicBlock<InfiniteRegister>> =
+            todo!("Generate basic blocks");
 
         let entry = id("entry");
 
