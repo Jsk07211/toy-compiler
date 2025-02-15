@@ -244,7 +244,7 @@ struct Lexer<'input> {
 impl<'input> Lexer<'input> {
     fn new(input: &'input str) -> Self {
         // Hint: use multiline regexes for C-style comments.
-        // Hint: use a matcher to emit errors for unclosed comments
+        // Hint: use a matcher to emit errors for unclosed comments - Needed for length ties, otherwise /* will parse to * and /
 
         // Matchers are sorted by priority (Low -> High)
         let matchers = [
@@ -295,12 +295,11 @@ impl<'input> Lexer<'input> {
         .map(|(re, kind)| (Regex::new(&format!(r"\A{re}")).unwrap(), kind))
         .collect::<Vec<_>>();
 
-        // CITE: https://stackoverflow.com/questions/406230/regular-expression-to-match-a-line-that-doesnt-contain-a-word
         Lexer {
             input,
             pos: 0,
-            // Tries to match /**/, then //, then whitespace
-            whitespace: Regex::new(r"(?s)/\*.*?\*/|//[^\n]*\n|\A[ \t\f\r\n\v]*").unwrap(),
+            // Regex accepts a set of subpatterns (/**/, //, whitespace)
+            whitespace: Regex::new(r"(?s)\A(?:/\*.*?\*/|//[^\n]*\n|[ \t\f\r\n\v])*").unwrap(),
             matchers,
         }
     }
@@ -312,11 +311,7 @@ impl<'input> Lexer<'input> {
 
     // Skip comments and whitespace
     fn skip_whitespace(&mut self) {
-        while let Some(m) = self.whitespace.find(&self.input[self.pos..]) {
-            if m.end() == 0 {
-                // When we reach a token
-                break;
-            }
+        if let Some(m) = self.whitespace.find(&self.input[self.pos..]) {
             self.pos += m.end()
         }
     }
@@ -363,15 +358,8 @@ impl<'input> Lexer<'input> {
 mod tests {
     use super::*;
     #[test]
-    fn testing() {
-        let input = r"
-        fn   foo // hello int
-        {/*
-        */}
-        //
-        
-        /* foo bar baz */
-          ";
+    fn poorly_formed_comments() {
+        let input = r"/* Regex sucks ";
         
         // cargo test testing -- --nocapture to see print
         for token in lex(input).iter() {
