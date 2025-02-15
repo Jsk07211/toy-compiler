@@ -1,0 +1,438 @@
+//! Initial code generation for RISC-V
+// Remove the following line after you are done with all the `todo!` macros.
+#![allow(clippy::diverging_sub_expression)]
+
+/*
+How temporary registers are used:
+
+- TMPR0, TMPR1 are used as temporaries for reading/writing from memory and arithmetic calculations.
+  They are the primary temporary registers and their use shouldn't have long-distance effects.
+- TMPR2 is used for:
+  - Function prologue.
+  - Handling division by zero.
+  - Bounds calculation in Gep.
+  - Reading the callee for indirect calls.
+- TMPR3 is used for reading from/writing to memory in Instruction::emit_copy, etc.
+
+Temporary registers' values are indeterminate at the beginning of each LIR instruction's
+translation.
+ */
+
+use super::*;
+use crate::{middle::lir, types::TypeI};
+
+use lir::{id, Id};
+use std::mem;
+
+use PhysicalRegister::*;
+
+/// Temporary registers this code generator is allowed to use:
+const TMPR0: InfiniteRegister = Physical(T0);
+const TMPR1: InfiniteRegister = Physical(T1);
+const TMPR2: InfiniteRegister = Physical(T2);
+const TMPR3: InfiniteRegister = Physical(T3);
+const ARRAY_TAG_SIZE: i32 = 3; // number of bits used for object tags in arrays
+const ARRAY_LENGTH_BITS: i64 = 61;
+const MAX_ARRAY_LENGTH_PLUS_ONE: i64 = 1 << ARRAY_LENGTH_BITS;
+
+// Arguments that can be given to a function.  We define a separate types for
+// these so that we can pass immediates directly as arguments rather than
+// storing them in an intermediate virtual register.
+type Argument<R> = Location<R>;
+
+/// The data structure responsible for code generation for a single function.
+#[derive(Debug, PartialEq, Eq)]
+pub struct CodeGen {
+    /// Location of each local variable and parameter.  This map does not
+    /// include global variables (which are always in scope and addressed using
+    /// `Location::Global` using their own name).
+    pub(super) locals: Map<Id, Location<InfiniteRegister>>,
+    /// Stack space used by the function, used for function prologue and
+    /// epilogue.
+    ///
+    /// We maintain this as an explicit field to calculate the next available
+    /// stack slot when assigning some variables memory locations.
+    pub(super) stack_space: i32,
+    /// Code for the current basic block.  This instruciton sequence is reset at
+    /// the end of code generation for a basic block (at the end of
+    /// [CodeGen::gen_bb]).
+    pub(super) current_code: Vec<Instruction<InfiniteRegister>>,
+    /// ID of the next available register
+    pub(super) next_reg: u32,
+    /// ID of the allocation function, used for generating code for Alloc
+    pub(super) alloc_fn: Id,
+    /// Struct definitions from the LIR program to allow access to type
+    /// information.  Each field is mapped to its offset and whether it is a
+    /// pointer/array.
+    pub(super) structs: Map<Id, Map<Id, (i32, bool)>>,
+    /// Global definitions to allow looking up globals by name.  Used for function
+    /// pointers.
+    pub(super) name2global: Map<Id, usize>,
+    /// Argument registers used for parameters after the prologue.  This is used
+    /// for deciding which caller-save registers to save before a call.
+    ///
+    /// This vector is calculated explicitly at the beginning of codegen for a
+    /// function, so that we can handle edge cases like when the return value's
+    /// address is passed via a0.
+    pub(super) param_registers: Vec<InfiniteRegister>,
+}
+
+impl CodeGen {
+    /// Get the location of a variable.  The variable may be a local, a
+    /// parameter, or a global.
+    fn get_loc(&self, x: &Id) -> Location<InfiniteRegister> {
+        // Map NULL to `zero`.
+        if **x == lir::Program::NULL {
+            return Reg(Physical(Zero));
+        }
+
+        todo!()
+    }
+
+    /// Generate the next virtual register.  Use this only when you need a
+    /// "saved" register that will be persisted across instructions (including
+    /// calls).  Otherwise, use temporary registers.
+    fn fresh_reg(&mut self) -> InfiniteRegister {
+        let r = self.next_reg;
+        self.next_reg += 1;
+        InfiniteRegister::Virtual(r)
+    }
+
+    /// Allocate stack space of given size (in bytes).
+    fn alloc_stack_space(&mut self, _space: i32) -> Memory<InfiniteRegister> {
+        todo!()
+    }
+
+    /// Create a code gen object that will be used for generating the code for a
+    /// single function.
+    pub(super) fn new(program: &lir::Program) -> CodeGen {
+        // calculate field offsets for structs
+
+        // Hint: Each field occupies one word, so we can calculate offsets based on field indices.
+        let structs = program
+            .structs()
+            .iter()
+            .map(|(_s, _fields)| todo!())
+            .collect::<Map<Id, Map<Id, (i32, bool)>>>();
+
+        CodeGen {
+            locals: Map::new(),
+            stack_space: WORD_SIZE, // the stack starts as 1 word for offset
+            // calculations because we preserve rbp
+            current_code: Vec::new(),
+            next_reg: 0,
+            alloc_fn: id(ALLOC_FN),
+            structs,
+            param_registers: Vec::new(),
+            name2global: program
+                .functions()
+                .keys()
+                .enumerate()
+                .map(|(i, f)| (*f, i))
+                .collect(),
+        }
+    }
+
+    /// Generate code for an LIR function
+    #[allow(unreachable_code, unused_variables)] // remove this line after you implement this function
+    fn gen_fn(self, f: &lir::Function) -> Function<InfiniteRegister> {
+        // Using RV64I ABI
+        //
+        // First 8 arguments are passed via registers (they are passed by
+        // reference if their size is > 1 register).
+        //
+        // Remaining arguments are passed on the stack.
+        //
+        // We don't need to handle large return values
+
+        todo!("calculate the location of parameters and which argument registers are used");
+        self.param_registers = todo!();
+        self.locals = todo!("calculate the location of each local");
+
+        let mut basic_blocks: Map<Id, BasicBlock<InfiniteRegister>> = todo!("Generate basic blocks");
+
+        let entry = id("entry");
+
+        let mut prologue = Vec::new();
+
+        // generate and append zero initialization code for the prologue:
+        //
+        // 1. memset the stack to 0.
+        //
+        // Emit the call only if necessary. We need to initialize only the
+        // locals on the stack.
+        //
+        // 2. initialize all virtual registers to 0 (physical registers are
+        // already guaranteed to be initialized).
+        //
+        // 3. Only when we are adding GC support: move parameters to the stack.
+        todo!();
+
+        // prepend the prologue to the entry block's code.
+        let entry_insns = &mut basic_blocks.get_mut(&entry).unwrap().instructions;
+        mem::swap(entry_insns, &mut prologue);
+        entry_insns.extend(prologue);
+
+        Function {
+            id: f.name,
+            basic_blocks,
+            stack_space: self.stack_space,
+            used_registers: Vec::new(),
+        }
+    }
+
+    /// Generate code for a basic block
+    fn gen_bb(&mut self, bb: &lir::Block) -> BasicBlock<InfiniteRegister> {
+        for insn in &bb.insts {
+            self.gen_insn(insn);
+        }
+
+        self.gen_terminal(&bb.term);
+
+        BasicBlock {
+            id: bb.lbl,
+            instructions: mem::take(&mut self.current_code),
+        }
+    }
+
+    /// Given an instruction expecting a register to store its result, and a
+    /// location, emit given instruction and save its result to given location.
+    /// This emits just the instruction if given location is a register.
+    pub(super) fn emit_to_loc<F: Fn(InfiniteRegister) -> Instruction<InfiniteRegister>>(
+        &mut self,
+        insn: F,
+        loc: Location<InfiniteRegister>,
+        tmp: InfiniteRegister,
+    ) {
+        match loc {
+            Reg(r) => self.emit(insn(r)),
+            MemoryL(dst) => {
+                self.emit(insn(tmp));
+                self.emit(Instruction::Sd { dst, src: tmp });
+            }
+        }
+    }
+
+    /// Generate code for an LIR instruction
+    fn gen_insn(&mut self, insn: &lir::Inst) {
+        use lir::Inst::*;
+
+        match insn {
+            AllocArray { .. } => todo!(),
+            AllocSingle { .. } => todo!(),
+            Arith { .. } => todo!(),
+            Call { .. } => todo!(),
+            Cmp { .. } => todo!(),
+            Const { .. } => todo!(),
+            Copy { .. } => todo!(),
+            Gep { .. } => todo!(),
+            Gfp { .. } => todo!(),
+            Load { .. } => todo!(),
+            Store { .. } => todo!(),
+        }
+    }
+
+    /// Emit the instruction to copy a word from `src` to `dst`, using `t3` as
+    /// a temporary register if necessary.
+    pub(super) fn emit_copy(
+        &mut self,
+        _dst: Location<InfiniteRegister>,
+        _src: Location<InfiniteRegister>,
+    ) {
+        todo!();
+    }
+
+    /// Load given immediate value to the given location, using `t3` as a temporary register if necessary.
+    ///
+    /// Use `zero` whenever possible.
+    pub(super) fn emit_const(&mut self, dst: Location<InfiniteRegister>, _imm: i64) {
+        debug_assert!(!matches!(dst, MemoryL(Mem(r, _)) if r == TMPR0));
+        todo!()
+    }
+
+    /// Create an instruction that moves a word between given locations, using
+    /// the given temporary register if necessary.
+    pub(super) fn emit_copy_word(
+        &mut self,
+        _dst: Location<InfiniteRegister>,
+        _src: Location<InfiniteRegister>,
+        _tmp: InfiniteRegister,
+    ) {
+        todo!()
+    }
+
+    /// Emit a function call.
+    ///
+    /// This function implements the function call protocol (saving relevant
+    /// registers, preparing the argument data, setting up the new stack frame,
+    /// and storing the return value) around the call instruction (given in
+    /// [call_insn]).
+    ///
+    /// This function cannot use TMPR2 because that register is used for storing
+    /// the function pointer for indirect calls.
+    fn emit_call(
+        &mut self,
+        lhs: Option<&Id>,
+        _call_insn: Instruction<InfiniteRegister>,
+        _args: Vec<Argument<InfiniteRegister>>,
+    ) {
+        let _return_loc = lhs.map(|x| self.get_loc(x));
+
+        // pre-call sequence:
+
+        // 1. save caller-save registers (except temporary registers) these are
+        //    all the parameters (a-type registers) that are in use.
+        // 2. calculate the needed stack space.
+        // 3. pass arguments through registers then stack, use T3 as a temporary.
+        // 4. move the stack pointer.  The stack needs to be aligned at a
+        //    16-byte (2-word) boundary.
+        // 5. save the return address
+
+        // emit the call instruction
+
+        // post-call sequence:
+        // 1. load the return address
+        // 2. reclaim the stack space
+        // 3. save the return value from a0 to lhs.
+        // 4. restore parameter & caller-save registers, except the lhs
+        todo!();
+    }
+
+    // Emit code for a memory allocation.
+    //
+    // - `num_elems` is Some(..) if we are allocating an array.
+    // - it is `None` if we are allocating a singleton.
+    fn emit_alloc(&mut self, lhs: &Id, num_elems: Option<InfiniteRegister>, typ: &lir::Type) {
+        // When allocating memory, we also need to allocate the space for the
+        // object header and initialize it:
+        //
+        // 1. lhs = alloc(num_elems + WORD_SIZE)
+        // 2. store header -> lhs
+        // 3. make lhs point to the start of the first element's data.
+        //
+        // See mem_mgmt.md for object headers
+        let _header = self.compute_obj_hdr(num_elems.is_some(), *typ);
+        let _lhs_loc = self.get_loc(lhs);
+
+        todo!();
+    }
+
+    /// Return the size of given type in terms of bytes.
+    pub(super) fn size_of(&self, t: &lir::Type) -> i32 {
+        Self::size_of_impl(&self.structs, t)
+    }
+
+    // The actual implementation of size_of, this is an associated function so
+    // that it can be called from [new] and the [super::validate] module.
+    pub(super) fn size_of_impl(struct_defs: &Map<Id, Map<Id, (i32, bool)>>, t: &lir::Type) -> i32 {
+        use TypeI::*;
+        match &**t {
+            Struct(id) => struct_defs[&id.interned()].len() as i32 * WORD_SIZE,
+            Int | Ptr(_) | Array(_) => WORD_SIZE,
+            Nil | Fn(..) => unreachable!(),
+        }
+    }
+
+    /// Get a location for the pointee of given location.  If the given location
+    /// is on memory, it is loaded to a register so that it can be read.
+    pub(super) fn get_pointee(
+        &mut self,
+        _loc: Location<InfiniteRegister>,
+    ) -> Location<InfiniteRegister> {
+        todo!()
+    }
+
+    /// Generate code for a terminal LIR instruction
+    fn gen_terminal(&mut self, insn: &lir::Terminal) {
+        use lir::Terminal::*;
+
+        match insn {
+            Branch { .. } => todo!(),
+            Jump(_) => todo!(),
+            Ret(_) => todo!(),
+        }
+    }
+
+    /// Add given backend instruction to the current basic blcok
+    fn emit(&mut self, insn: Instruction<InfiniteRegister>) {
+        // Make sure that immediate-mode instructions are used properly.
+        if let Instruction::ArithI { op, rhs, .. } = &insn {
+            use ArithOp::*;
+            assert!(
+                matches!(op, Add | Slt | And | Or | Xor | Srl | Sra | Sll),
+                "{op} cannot be used in an immediate-mode arithmetic instruction"
+            );
+            assert!(
+                rhs.abs() < (1 << 11),
+                "immediate value {rhs} does not fit in 12 bits"
+            );
+        }
+
+        self.current_code.push(insn);
+    }
+
+    /// Put the given LIR variable to a value that's on a register.  Use given register
+    /// if given variable is not on a register.
+    pub(super) fn read_to_register(&mut self, x: &Id, r: InfiniteRegister) -> InfiniteRegister {
+        match self.get_loc(x) {
+            Reg(r) => r,
+            MemoryL(m) => {
+                self.emit(Instruction::Ld { dst: r, src: m });
+                r
+            }
+        }
+    }
+
+    /// Get the offset of given field in the given struct.
+    ///
+    /// If the field is a struct object, then the offset is to its first data
+    /// member.
+    pub fn get_field_offset(&self, s: &Id, field_id: &Id) -> i32 {
+        self.structs[s][field_id].0
+    }
+
+    // compute the header word for allocated objects. hdr[63] is the most
+    // significant bit; hdr[0] is the least significant bit.
+    //
+    // if allocated object is an array:
+    // - hdr[1] == true
+    // - hdr[2] == whether array elements are arrays/pointers
+    // - hdr[3:63] == number of elements in the array
+    //
+    // if allocated object is not an array (treat primitives as single-word
+    // structs):
+    // - hdr[1] == false
+    // - hdr[2:7] == number of fields (<= 56)
+    // - hdr[8:63] == whether corresponding field is an array/pointer
+    //
+    // hdr[0] is reserved for the runtime GC as a mark (for mark-sweep) or to
+    // indicate a forwarding pointer (for copying GC). it is always initialized
+    // to false.
+    //
+    // For arrays, this function sets the bits for the number of elements to 0.
+    // The caller is responsible for initializing those bits (potentially during
+    // runtime).
+    pub(super) fn compute_obj_hdr(&self, _is_array: bool, _typ: lir::Type) -> i64 {
+        // Hint: inspect the type & is_array.
+        //
+        // Hint: use `set_bit` and `set_bits` methods to set specific bits from
+        // the following crate:
+        //
+        // use intbits::Bits;
+        todo!()
+    }
+}
+
+/// Generate code for the whole program
+pub fn gen_code(program: &lir::Program) -> Result<Program<InfiniteRegister>, Vec<ValidationError>> {
+    let backend_program = Program {
+        functions: program
+            .functions()
+            .iter()
+            .map(|(id, f)| (*id, CodeGen::new(program).gen_fn(f)))
+            .collect(),
+        phantom: PhantomData::<Unvalidated>,
+    };
+
+    backend_program.validate()
+}

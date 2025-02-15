@@ -1,0 +1,5 @@
+// An example CFlat program
+
+fn main() -> int {
+  return 414 / 18;
+}

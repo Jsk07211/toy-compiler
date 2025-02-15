@@ -1,0 +1,31 @@
+[package]
+name = "cflat"
+version = "0.2.0"
+edition = "2021"
+
+[dependencies]
+ascent = "0.6"
+clap = { version = "4.5", features = ["derive"] }
+clap_derive = "4.5"
+derive_builder = "0.20.2"
+derive_more = { version = "1.0", features = ["full"] }
+intbits = "0.2"
+internment = { version = "0.8", features = ["serde"] }
+itertools = "0.13"
+pest = "2.7"
+pest_derive = "2.7"
+rand = "0.8.5"
+regex = "1.10"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+tempfile = "3.12"
+thiserror = "1.0"
+to_vec = "0.1"
+variantly = "0.4.0"
+
+[dev-dependencies]
+collapse = "0.1"
+expect-test = "1.5"
+
+[features]
+riscv_tests = []
