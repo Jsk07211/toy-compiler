@@ -1,8 +1,7 @@
 //! lexing for cflat.
-
+use regex::Regex;
 use std::ops::Range;
 use TokenKind::*;
-use regex::Regex;
 
 // SECTION: public interface
 
@@ -13,9 +12,17 @@ pub fn lex(input: &str) -> LexedString {
 
 /// lex the input to create a token stream, taking ownership of the input.
 pub fn lex_into(input: String) -> LexedString {
-    let mut _lexer = Lexer::new(&input);
+    let mut lexer = Lexer::new(&input);
 
-    todo!()
+    let mut tokens = Vec::new();
+    while let Some(token) = lexer.next() {
+        tokens.push(token);
+    }
+
+    LexedString {
+        input,
+        tokens,
+    }
 }
 
 /// an input string with its token stream, post-lexing.
@@ -236,61 +243,60 @@ impl<'input> Lexer<'input> {
     fn new(input: &'input str) -> Self {
         // Hint: use multiline regexes for C-style comments.
         // Hint: use a matcher to emit errors for unclosed comments
-        let matchers = vec![
-            (Regex::new(r"[0-9]+").unwrap(), Num),
-            (Regex::new(r"[a-zA-Z_][a-zA-Z0-9_]*").unwrap(), Id),
-            (Regex::new(r"int").unwrap(), Int),
-            (Regex::new(r"struct").unwrap(), Struct),
-            (Regex::new(r"nil").unwrap(), Nil),
-            (Regex::new(r"break").unwrap(), Break),
-            (Regex::new(r"continue").unwrap(), Continue),
-            (Regex::new(r"return").unwrap(), Return),
-            (Regex::new(r"if").unwrap(), If),
-            (Regex::new(r"else").unwrap(), Else),
-            (Regex::new(r"while").unwrap(), While),
-            (Regex::new(r"new").unwrap(), New),
-            (Regex::new(r"let").unwrap(), Let),
-            (Regex::new(r"extern").unwrap(), Extern),
-            (Regex::new(r"fn").unwrap(), Fn),
-            (Regex::new(r"and").unwrap(), And),
-            (Regex::new(r"or").unwrap(), Or),
-            (Regex::new(r"not").unwrap(), Not),
-            (Regex::new(r":").unwrap(), Colon),
-            (Regex::new(r";").unwrap(), Semicolon),
-            (Regex::new(r",").unwrap(), Comma),
-            (Regex::new(r"->").unwrap(), Arrow),
-            (Regex::new(r"&").unwrap(), Ampersand),
-            (Regex::new(r"\+").unwrap(), Plus),
-            (Regex::new(r"-").unwrap(), Dash),
-            (Regex::new(r"\*").unwrap(), Star),
-            (Regex::new(r"/").unwrap(), Slash),
-            (Regex::new(r"==").unwrap(), Equal),
-            (Regex::new(r"!=").unwrap(), NotEq),
-            (Regex::new(r"<").unwrap(), Lt),
-            (Regex::new(r"<=").unwrap(), Lte),
-            (Regex::new(r">").unwrap(), Gt),
-            (Regex::new(r">=").unwrap(), Gte),
-            (Regex::new(r"\.").unwrap(), Dot),
-            (Regex::new(r"=").unwrap(), Gets),
-            (Regex::new(r"\(").unwrap(), OpenParen),
-            (Regex::new(r"\)").unwrap(), CloseParen),
-            (Regex::new(r"\[").unwrap(), OpenBracket),
-            (Regex::new(r"\]").unwrap(), CloseBracket),
-            (Regex::new(r"\{").unwrap(), OpenBrace),
-            (Regex::new(r"\}").unwrap(), CloseBrace),
-            (Regex::new(r"?").unwrap(), QuestionMark),
-            // Checks if comment doesn't start with a /* or end with */
-            (Regex::new(r"(?s)\A(?:(?!\/\*).)*?\*\/|\/\*(?:(?!\*\/).)*?$").unwrap(), Error),
-        ];
+        let matchers = [
+            (r"[0-9]+", Num),
+            (r"[a-zA-Z_][a-zA-Z0-9_]*", Id),
+            (r"int", Int),
+            (r"struct", Struct),
+            (r"nil", Nil),
+            (r"break", Break),
+            (r"continue", Continue),
+            (r"return", Return),
+            (r"if", If),
+            (r"else", Else),
+            (r"while", While),
+            (r"new", New),
+            (r"let", Let),
+            (r"extern", Extern),
+            (r"fn", Fn),
+            (r"and", And),
+            (r"or", Or),
+            (r"not", Not),
+            (r":", Colon),
+            (r";", Semicolon),
+            (r",", Comma),
+            (r"->", Arrow),
+            (r"&", Ampersand),
+            (r"\+", Plus),
+            (r"-", Dash),
+            (r"\*", Star),
+            (r"/", Slash),
+            (r"==", Equal),
+            (r"!=", NotEq),
+            (r"<", Lt),
+            (r"<=", Lte),
+            (r">", Gt),
+            (r">=", Gte),
+            (r"\.", Dot),
+            (r"=", Gets),
+            (r"\(", OpenParen),
+            (r"\)", CloseParen),
+            (r"\[", OpenBracket),
+            (r"\]", CloseBracket),
+            (r"\{", OpenBrace),
+            (r"\}", CloseBrace),
+            (r"?", QuestionMark),
+        ]
+        .into_iter()
+        .map(|(re, kind)| (Regex::new(&format!(r"\A{re}")).unwrap(), kind))
+        .collect::<Vec<_>>();
 
         // CITE: https://stackoverflow.com/questions/406230/regular-expression-to-match-a-line-that-doesnt-contain-a-word
         Lexer {
             input,
             pos: 0,
-            // Tries to match /* */, then //, then whitespace
-            // (?:(?!\/\*).)*?
-            // (?s)\/\*(?:(?!\*\\).)*?\*\/ -> non-capturing group that does negative lookahead (?!) so *\ is not there and matches with any chara .
-            whitespace: Regex::new(r"(?s)\/\*(?:(?!\*\\).)*?\*\/|\/\/[^\n]*\n|\A[[:space:]]*").unwrap(),
+            // Tries to match /**/, then //, then whitespace
+            whitespace: Regex::new(r"(?s)/\*.*?\*/|//[^\n]*\n|\A[[:space:]]*").unwrap(),
             matchers,
         }
     }
@@ -336,14 +342,11 @@ impl<'input> Lexer<'input> {
             }
         }
 
-        // TODO: Fix this stuff too
-        let token = Token {
-            kind, text: &self.input[self.pos..(self.pos + len)]
-        };
+        let token = Some((kind, Range { start: self.pos, end: self.pos + len }));
 
         self.pos += len;
 
-        Some(token)
+        token
     }
 }
 
@@ -355,6 +358,14 @@ impl<'input> Lexer<'input> {
 //  *  Ambiguity resolution
 //  *  Support for unclosed comments - Error token
 //  */
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // SECTION: Helpers
+
+}
 
 // #[cfg(test)]
 // mod tests {
