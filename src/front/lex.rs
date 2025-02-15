@@ -290,7 +290,7 @@ impl<'input> Lexer<'input> {
             // Tries to match /* */, then //, then whitespace
             // (?:(?!\/\*).)*?
             // (?s)\/\*(?:(?!\*\\).)*?\*\/ -> non-capturing group that does negative lookahead (?!) so *\ is not there and matches with any chara .
-            whitespace: Regex::new(r"(?s)\/\*(?:(?!\*\\).)*?\*\/|\/\/[^\n]*\n|\A[ \t\f\r\n\v]*").unwrap(),
+            whitespace: Regex::new(r"(?s)\/\*(?:(?!\*\\).)*?\*\/|\/\/[^\n]*\n|\A[[:space:]]*").unwrap(),
             matchers,
         }
     }
