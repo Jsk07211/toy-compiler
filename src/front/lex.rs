@@ -52,6 +52,7 @@ pub struct LexIter<'a> {
 )]
 #[allow(missing_docs)]
 pub enum TokenKind {
+    #[display("error")]
     /// represents a contiguous series of lexing errors
     Error,
     #[display("num")]
@@ -235,34 +236,59 @@ impl<'input> Lexer<'input> {
     fn new(input: &'input str) -> Self {
         // Hint: use multiline regexes for C-style comments.
         // Hint: use a matcher to emit errors for unclosed comments
-
-        /**
-         * REGEX TODO:
-         * 
-         */
-
-        // TODO: Add regex for matcher list
-        // let matchers = [
-        //     (r"\$print", Print),
-        //     (r"\$read", Read),
-        //     (r"\$if", If),
-        //     (r"\{", LBrace),
-        //     (r"\}", RBrace),
-        //     (r":=", Assign),
-        //     (r"\+", Plus),
-        //     (r"-", Minus),
-        //     (r"\*", Mul),
-        //     (r"/", Div),
-        //     (r"<", Lt),
-        //     (r"[a-zA-Z_][a-zA-Z0-9_]*", Id),
-        //     (r"[0-9]+", Num),
-        // ]
+        let matchers = [
+            (r"[0-9]+", Num),
+            (r"[a-zA-Z_][a-zA-Z0-9_]*", Id),
+            (r"int", Int),
+            (r"struct", Struct),
+            (r"nil", Nil),
+            (r"break", Break),
+            (r"continue", Continue),
+            (r"return", Return),
+            (r"if", If),
+            (r"else", Else),
+            (r"while", While),
+            (r"new", New),
+            (r"let", Let),
+            (r"extern", Extern),
+            (r"fn", Fn),
+            (r"and", And),
+            (r"or", Or),
+            (r"not", Not),
+            (r":", Colon),
+            (r";", Semicolon),
+            (r",", Comma),
+            (r"->", Arrow),
+            (r"&", Ampersand),
+            (r"\+", Plus),
+            (r"-", Dash),
+            (r"\*", Star),
+            (r"/", Slash),
+            (r"==", Equal),
+            (r"!=", NotEq),
+            (r"<", Lt),
+            (r"<=", Lte),
+            (r">", Gt),
+            (r">=", Gte),
+            (r"\.", Dot),
+            (r"=", Gets),
+            (r"\(", OpenParen),
+            (r"\)", CloseParen),
+            (r"\[", OpenBracket),
+            (r"\]", CloseBracket),
+            (r"\{", OpenBrace),
+            (r"\}", CloseBrace),
+            (r"?", QuestionMark),
+            // Checks if comment doesn't end with */
+            (r"(?m)/\*[^\*/]*$", Error),
+        ]
 
         Lexer {
             input,
             pos: 0,
-            whitespace: Regex::new(r"\A(?:[ \t\f\r\n\v]|(?://.*))*").unwrap(),
-            matchers: todo!(),
+            // Tries to match /* */, then //, then whitespace
+            whitespace: Regex::new(r"(?m)/\*[^\*/]*\*/|//.+\n|\A(?:[ \t\f\r\n\v]|(?://.*))*").unwrap(),
+            matchers: matchers,
         }
     }
 
