@@ -1,7 +1,7 @@
 //! lexing for cflat.
 
 use std::ops::Range;
-
+use TokenKind::*;
 use regex::Regex;
 
 // SECTION: public interface
@@ -133,9 +133,9 @@ pub enum TokenKind {
     OpenBracket,
     #[display("]")]
     CloseBracket,
-    #[display("{")]
+    #[display("{{")]
     OpenBrace,
-    #[display("}")]
+    #[display("}}")]
     CloseBrace,
     #[display("?")]
     QuestionMark,
@@ -236,59 +236,59 @@ impl<'input> Lexer<'input> {
     fn new(input: &'input str) -> Self {
         // Hint: use multiline regexes for C-style comments.
         // Hint: use a matcher to emit errors for unclosed comments
-        let matchers = [
-            (r"[0-9]+", Num),
-            (r"[a-zA-Z_][a-zA-Z0-9_]*", Id),
-            (r"int", Int),
-            (r"struct", Struct),
-            (r"nil", Nil),
-            (r"break", Break),
-            (r"continue", Continue),
-            (r"return", Return),
-            (r"if", If),
-            (r"else", Else),
-            (r"while", While),
-            (r"new", New),
-            (r"let", Let),
-            (r"extern", Extern),
-            (r"fn", Fn),
-            (r"and", And),
-            (r"or", Or),
-            (r"not", Not),
-            (r":", Colon),
-            (r";", Semicolon),
-            (r",", Comma),
-            (r"->", Arrow),
-            (r"&", Ampersand),
-            (r"\+", Plus),
-            (r"-", Dash),
-            (r"\*", Star),
-            (r"/", Slash),
-            (r"==", Equal),
-            (r"!=", NotEq),
-            (r"<", Lt),
-            (r"<=", Lte),
-            (r">", Gt),
-            (r">=", Gte),
-            (r"\.", Dot),
-            (r"=", Gets),
-            (r"\(", OpenParen),
-            (r"\)", CloseParen),
-            (r"\[", OpenBracket),
-            (r"\]", CloseBracket),
-            (r"\{", OpenBrace),
-            (r"\}", CloseBrace),
-            (r"?", QuestionMark),
+        let matchers = vec![
+            (Regex::new(r"[0-9]+").unwrap(), Num),
+            (Regex::new(r"[a-zA-Z_][a-zA-Z0-9_]*").unwrap(), Id),
+            (Regex::new(r"int").unwrap(), Int),
+            (Regex::new(r"struct").unwrap(), Struct),
+            (Regex::new(r"nil").unwrap(), Nil),
+            (Regex::new(r"break").unwrap(), Break),
+            (Regex::new(r"continue").unwrap(), Continue),
+            (Regex::new(r"return").unwrap(), Return),
+            (Regex::new(r"if").unwrap(), If),
+            (Regex::new(r"else").unwrap(), Else),
+            (Regex::new(r"while").unwrap(), While),
+            (Regex::new(r"new").unwrap(), New),
+            (Regex::new(r"let").unwrap(), Let),
+            (Regex::new(r"extern").unwrap(), Extern),
+            (Regex::new(r"fn").unwrap(), Fn),
+            (Regex::new(r"and").unwrap(), And),
+            (Regex::new(r"or").unwrap(), Or),
+            (Regex::new(r"not").unwrap(), Not),
+            (Regex::new(r":").unwrap(), Colon),
+            (Regex::new(r";").unwrap(), Semicolon),
+            (Regex::new(r",").unwrap(), Comma),
+            (Regex::new(r"->").unwrap(), Arrow),
+            (Regex::new(r"&").unwrap(), Ampersand),
+            (Regex::new(r"\+").unwrap(), Plus),
+            (Regex::new(r"-").unwrap(), Dash),
+            (Regex::new(r"\*").unwrap(), Star),
+            (Regex::new(r"/").unwrap(), Slash),
+            (Regex::new(r"==").unwrap(), Equal),
+            (Regex::new(r"!=").unwrap(), NotEq),
+            (Regex::new(r"<").unwrap(), Lt),
+            (Regex::new(r"<=").unwrap(), Lte),
+            (Regex::new(r">").unwrap(), Gt),
+            (Regex::new(r">=").unwrap(), Gte),
+            (Regex::new(r"\.").unwrap(), Dot),
+            (Regex::new(r"=").unwrap(), Gets),
+            (Regex::new(r"\(").unwrap(), OpenParen),
+            (Regex::new(r"\)").unwrap(), CloseParen),
+            (Regex::new(r"\[").unwrap(), OpenBracket),
+            (Regex::new(r"\]").unwrap(), CloseBracket),
+            (Regex::new(r"\{").unwrap(), OpenBrace),
+            (Regex::new(r"\}").unwrap(), CloseBrace),
+            (Regex::new(r"?").unwrap(), QuestionMark),
             // Checks if comment doesn't end with */
-            (r"(?m)/\*[^\*/]*$", Error),
-        ]
+            (Regex::new(r"(?m)/\*[^\*/]*$").unwrap(), Error),
+        ];
 
         Lexer {
             input,
             pos: 0,
             // Tries to match /* */, then //, then whitespace
             whitespace: Regex::new(r"(?m)/\*[^\*/]*\*/|//.+\n|\A(?:[ \t\f\r\n\v]|(?://.*))*").unwrap(),
-            matchers: matchers,
+            matchers,
         }
     }
 
@@ -333,6 +333,7 @@ impl<'input> Lexer<'input> {
             }
         }
 
+        // TODO: Fix this stuff too
         let token = Token {
             kind, text: &self.input[self.pos..(self.pos + len)]
         };
@@ -343,149 +344,151 @@ impl<'input> Lexer<'input> {
     }
 }
 
-/**
- * TODO: Replace test cases here
- * Should test:
- *  Symbol lexemes
- *  Block comments
- *  Ambiguity resolution
- *  Support for unclosed comments - Error token
- */
-#[cfg(test)]
-mod tests {
-    use super::*;
+// /**
+//  * TODO: Replace test cases here
+//  * Should test:
+//  *  Symbol lexemes
+//  *  Block comments
+//  *  Ambiguity resolution
+//  *  Support for unclosed comments - Error token
+//  */
 
-    // SECTION: helpers
+// #[cfg(test)]
+// mod tests {
+//     use super::*;
 
-    // Create an id token
-    fn id(text: &str) -> Token {
-        Token { kind: Id, text }
-    }
+//     // SECTION: helpers
 
-    // Create a num token
-    fn num(text: &str) -> Token {
-        Token { kind: Num, text }
-    }
+//     // Create an id token
+//     fn id(text: &str) -> Token {
+//         Token { kind: Id, text }
+//     }
 
-    // Create an error token
-    fn error(text: &str) -> Token {
-        Token { kind: Error, text }
-    }
+//     // Create a num token
+//     fn num(text: &str) -> Token {
+//         Token { kind: Num, text }
+//     }
 
-    // Create a token with only one lexeme (anything except id, num, error).
-    fn t(kind: TokenKind) -> Token<'static> {
-        Token {
-            kind,
-            text: match kind {
-                Id | Num | Error => unreachable!(),
-                Assign => ":=",
-                Print => "$print",
-                Read => "$read",
-                If => "$if",
-                LBrace => "{",
-                RBrace => "}",
-                Plus => "+",
-                Minus => "-",
-                Mul => "*",
-                Div => "/",
-                Lt => "<",
-            },
-        }
-    }
+//     // Create an error token
+//     fn error(text: &str) -> Token {
+//         Token { kind: Error, text }
+//     }
+
+//     // Create a token with only one lexeme (anything except id, num, error).
+//     fn t(kind: TokenKind) -> Token<'static> {
+//         Token {
+//             kind,
+//             text: match kind {
+//                 Id | Num | Error => unreachable!(),
+//                 Assign => ":=",
+//                 Print => "$print",
+//                 Read => "$read",
+//                 If => "$if",
+//                 LBrace => "{",
+//                 RBrace => "}",
+//                 Plus => "+",
+//                 Minus => "-",
+//                 Mul => "*",
+//                 Div => "/",
+//                 Lt => "<",
+//             },
+//         }
+//     }
+    
 
     // SECTION: tests
 
-    #[test]
-    fn skip_whitespace() {
-        let mut lexer = Lexer::new("foo");
-        lexer.skip_whitespace();
-        assert_eq!(lexer.pos, 0);
-        let mut lexer = Lexer::new(" \n\t  foo");
-        lexer.skip_whitespace();
-        assert_eq!(lexer.pos, 5);
-        let mut lexer = Lexer::new(" // stuff\n\t  foo ");
-        lexer.skip_whitespace();
-        assert_eq!(lexer.pos, 13);
-    }
+//     #[test]
+//     fn skip_whitespace() {
+//         let mut lexer = Lexer::new("foo");
+//         lexer.skip_whitespace();
+//         assert_eq!(lexer.pos, 0);
+//         let mut lexer = Lexer::new(" \n\t  foo");
+//         lexer.skip_whitespace();
+//         assert_eq!(lexer.pos, 5);
+//         let mut lexer = Lexer::new(" // stuff\n\t  foo ");
+//         lexer.skip_whitespace();
+//         assert_eq!(lexer.pos, 13);
+//     }
 
-    #[test]
-    fn empty() {
-        assert_eq!(get_tokens(""), vec![]);
-        assert_eq!(get_tokens("  \n//hello\n"), vec![]);
-        assert_eq!(get_tokens("  \n//hi"), vec![]);
-    }
+//     #[test]
+//     fn empty() {
+//         assert_eq!(get_tokens(""), vec![]);
+//         assert_eq!(get_tokens("  \n//hello\n"), vec![]);
+//         assert_eq!(get_tokens("  \n//hi"), vec![]);
+//     }
 
-    #[test]
-    fn single_token() {
-        let tests = [
-            ("x", vec![id("x")]),
-            ("print", vec![id("print")]),
-            ("if", vec![id("if")]),
-            ("yolo", vec![id("yolo")]),
-            ("3", vec![num("3")]),
-            ("0345678910", vec![num("0345678910")]),
-            ("%", vec![error("%")]),
-            (":=", vec![t(Assign)]),
-            ("$print", vec![t(Print)]),
-            ("$read", vec![t(Read)]),
-            ("$if", vec![t(If)]),
-            ("{", vec![t(LBrace)]),
-            ("}", vec![t(RBrace)]),
-            ("+", vec![t(Plus)]),
-            ("-", vec![t(Minus)]),
-            ("*", vec![t(Mul)]),
-            ("/", vec![t(Div)]),
-            ("<", vec![t(Lt)]),
-        ];
+//     #[test]
+//     fn single_token() {
+//         let tests = [
+//             ("x", vec![id("x")]),
+//             ("print", vec![id("print")]),
+//             ("if", vec![id("if")]),
+//             ("yolo", vec![id("yolo")]),
+//             ("3", vec![num("3")]),
+//             ("0345678910", vec![num("0345678910")]),
+//             ("%", vec![error("%")]),
+//             (":=", vec![t(Assign)]),
+//             ("$print", vec![t(Print)]),
+//             ("$read", vec![t(Read)]),
+//             ("$if", vec![t(If)]),
+//             ("{", vec![t(LBrace)]),
+//             ("}", vec![t(RBrace)]),
+//             ("+", vec![t(Plus)]),
+//             ("-", vec![t(Minus)]),
+//             ("*", vec![t(Mul)]),
+//             ("/", vec![t(Div)]),
+//             ("<", vec![t(Lt)]),
+//         ];
 
-        for (input, expected) in tests {
-            assert_eq!(
-                get_tokens(input),
-                expected,
-                "the lexer produced the wrong results for the input {input:?}"
-            )
-        }
-    }
+//         for (input, expected) in tests {
+//             assert_eq!(
+//                 get_tokens(input),
+//                 expected,
+//                 "the lexer produced the wrong results for the input {input:?}"
+//             )
+//         }
+//     }
 
-    #[test]
-    fn multi_token() {
-        assert_eq!(
-            get_tokens("x$print$read$if{}+0-*$/<"),
-            vec![
-                id("x"),
-                t(Print),
-                t(Read),
-                t(If),
-                t(LBrace),
-                t(RBrace),
-                t(Plus),
-                num("0"),
-                t(Minus),
-                t(Mul),
-                error("$"),
-                t(Div),
-                t(Lt),
-            ]
-        );
-        assert_eq!(
-            get_tokens("x yz $print $read $if { } +  0   -  //hi\n * $ read / < "),
-            vec![
-                id("x"),
-                id("yz"),
-                t(Print),
-                t(Read),
-                t(If),
-                t(LBrace),
-                t(RBrace),
-                t(Plus),
-                num("0"),
-                t(Minus),
-                t(Mul),
-                error("$"),
-                id("read"),
-                t(Div),
-                t(Lt),
-            ]
-        );
-    }
-}
+//     #[test]
+//     fn multi_token() {
+//         assert_eq!(
+//             get_tokens("x$print$read$if{}+0-*$/<"),
+//             vec![
+//                 id("x"),
+//                 t(Print),
+//                 t(Read),
+//                 t(If),
+//                 t(LBrace),
+//                 t(RBrace),
+//                 t(Plus),
+//                 num("0"),
+//                 t(Minus),
+//                 t(Mul),
+//                 error("$"),
+//                 t(Div),
+//                 t(Lt),
+//             ]
+//         );
+//         assert_eq!(
+//             get_tokens("x yz $print $read $if { } +  0   -  //hi\n * $ read / < "),
+//             vec![
+//                 id("x"),
+//                 id("yz"),
+//                 t(Print),
+//                 t(Read),
+//                 t(If),
+//                 t(LBrace),
+//                 t(RBrace),
+//                 t(Plus),
+//                 num("0"),
+//                 t(Minus),
+//                 t(Mul),
+//                 error("$"),
+//                 id("read"),
+//                 t(Div),
+//                 t(Lt),
+//             ]
+//         );
+//     }
+// }
