@@ -54,47 +54,89 @@ pub struct LexIter<'a> {
 pub enum TokenKind {
     /// represents a contiguous series of lexing errors
     Error,
+    #[display("num")]
     Num,
+    #[display("id")]
     Id,
+    #[display("int")]
     Int,
+    #[display("struct")]
     Struct,
+    #[display("nil")]
     Nil,
+    #[display("break")]
     Break,
+    #[display("continue")]
     Continue,
+    #[display("return")]
     Return,
+    #[display("if")]
     If,
+    #[display("else")]
     Else,
+    #[display("while")]
     While,
+    #[display("new")]
     New,
+    #[display("let")]
     Let,
+    #[display("extern")]
     Extern,
+    #[display("fn")]
     Fn,
+    #[display("and")]
     And,
+    #[display("or")]
     Or,
+    #[display("not")]
     Not,
+    #[display(":")]
     Colon,
+    #[display(";")]
     Semicolon,
+    #[display(",")]
     Comma,
+    #[display("->")]
     Arrow,
+    #[display("&")]
     Ampersand,
+    #[display("+")]
     Plus,
+    #[display("-")]
     Dash,
+    #[display("*")]
     Star,
+    #[display("/")]
     Slash,
+    #[display("==")]
     Equal,
+    #[display("!=")]
     NotEq,
+    #[display("<")]
     Lt,
+    #[display("<=")]
     Lte,
+    #[display(">")]
     Gt,
+    #[display(">=")]
     Gte,
+    #[display(".")]
     Dot,
+    #[display("=")]
     Gets,
+    #[display("(")]
     OpenParen,
+    #[display(")")]
     CloseParen,
+    #[display("[")]
     OpenBracket,
+    #[display("]")]
     CloseBracket,
+    #[display("{")]
     OpenBrace,
+    #[display("}")]
     CloseBrace,
+    #[display("?")]
     QuestionMark,
 }
 
@@ -194,6 +236,11 @@ impl<'input> Lexer<'input> {
         // Hint: use multiline regexes for C-style comments.
         // Hint: use a matcher to emit errors for unclosed comments
 
+        /**
+         * REGEX TODO:
+         * 
+         */
+
         // TODO: Add regex for matcher list
         // let matchers = [
         //     (r"\$print", Print),
@@ -267,5 +314,152 @@ impl<'input> Lexer<'input> {
         self.pos += len;
 
         Some(token)
+    }
+}
+
+/**
+ * TODO: Replace test cases here
+ * Should test:
+ *  Symbol lexemes
+ *  Block comments
+ *  Ambiguity resolution
+ *  Support for unclosed comments - Error token
+ */
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // SECTION: helpers
+
+    // Create an id token
+    fn id(text: &str) -> Token {
+        Token { kind: Id, text }
+    }
+
+    // Create a num token
+    fn num(text: &str) -> Token {
+        Token { kind: Num, text }
+    }
+
+    // Create an error token
+    fn error(text: &str) -> Token {
+        Token { kind: Error, text }
+    }
+
+    // Create a token with only one lexeme (anything except id, num, error).
+    fn t(kind: TokenKind) -> Token<'static> {
+        Token {
+            kind,
+            text: match kind {
+                Id | Num | Error => unreachable!(),
+                Assign => ":=",
+                Print => "$print",
+                Read => "$read",
+                If => "$if",
+                LBrace => "{",
+                RBrace => "}",
+                Plus => "+",
+                Minus => "-",
+                Mul => "*",
+                Div => "/",
+                Lt => "<",
+            },
+        }
+    }
+
+    // SECTION: tests
+
+    #[test]
+    fn skip_whitespace() {
+        let mut lexer = Lexer::new("foo");
+        lexer.skip_whitespace();
+        assert_eq!(lexer.pos, 0);
+        let mut lexer = Lexer::new(" \n\t  foo");
+        lexer.skip_whitespace();
+        assert_eq!(lexer.pos, 5);
+        let mut lexer = Lexer::new(" // stuff\n\t  foo ");
+        lexer.skip_whitespace();
+        assert_eq!(lexer.pos, 13);
+    }
+
+    #[test]
+    fn empty() {
+        assert_eq!(get_tokens(""), vec![]);
+        assert_eq!(get_tokens("  \n//hello\n"), vec![]);
+        assert_eq!(get_tokens("  \n//hi"), vec![]);
+    }
+
+    #[test]
+    fn single_token() {
+        let tests = [
+            ("x", vec![id("x")]),
+            ("print", vec![id("print")]),
+            ("if", vec![id("if")]),
+            ("yolo", vec![id("yolo")]),
+            ("3", vec![num("3")]),
+            ("0345678910", vec![num("0345678910")]),
+            ("%", vec![error("%")]),
+            (":=", vec![t(Assign)]),
+            ("$print", vec![t(Print)]),
+            ("$read", vec![t(Read)]),
+            ("$if", vec![t(If)]),
+            ("{", vec![t(LBrace)]),
+            ("}", vec![t(RBrace)]),
+            ("+", vec![t(Plus)]),
+            ("-", vec![t(Minus)]),
+            ("*", vec![t(Mul)]),
+            ("/", vec![t(Div)]),
+            ("<", vec![t(Lt)]),
+        ];
+
+        for (input, expected) in tests {
+            assert_eq!(
+                get_tokens(input),
+                expected,
+                "the lexer produced the wrong results for the input {input:?}"
+            )
+        }
+    }
+
+    #[test]
+    fn multi_token() {
+        assert_eq!(
+            get_tokens("x$print$read$if{}+0-*$/<"),
+            vec![
+                id("x"),
+                t(Print),
+                t(Read),
+                t(If),
+                t(LBrace),
+                t(RBrace),
+                t(Plus),
+                num("0"),
+                t(Minus),
+                t(Mul),
+                error("$"),
+                t(Div),
+                t(Lt),
+            ]
+        );
+        assert_eq!(
+            get_tokens("x yz $print $read $if { } +  0   -  //hi\n * $ read / < "),
+            vec![
+                id("x"),
+                id("yz"),
+                t(Print),
+                t(Read),
+                t(If),
+                t(LBrace),
+                t(RBrace),
+                t(Plus),
+                num("0"),
+                t(Minus),
+                t(Mul),
+                error("$"),
+                id("read"),
+                t(Div),
+                t(Lt),
+            ]
+        );
     }
 }
