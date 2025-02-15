@@ -194,22 +194,41 @@ impl<'input> Lexer<'input> {
         // Hint: use multiline regexes for C-style comments.
         // Hint: use a matcher to emit errors for unclosed comments
 
+        // TODO: Add regex for matcher list
+        // let matchers = [
+        //     (r"\$print", Print),
+        //     (r"\$read", Read),
+        //     (r"\$if", If),
+        //     (r"\{", LBrace),
+        //     (r"\}", RBrace),
+        //     (r":=", Assign),
+        //     (r"\+", Plus),
+        //     (r"-", Minus),
+        //     (r"\*", Mul),
+        //     (r"/", Div),
+        //     (r"<", Lt),
+        //     (r"[a-zA-Z_][a-zA-Z0-9_]*", Id),
+        //     (r"[0-9]+", Num),
+        // ]
+
         Lexer {
             input,
             pos: 0,
-            whitespace: todo!(),
+            whitespace: Regex::new(r"\A(?:[ \t\f\r\n\v]|(?://.*))*").unwrap(),
             matchers: todo!(),
         }
     }
 
     /// Has the lexer reached the end of input?
     pub fn end_of_input(&self) -> bool {
-        todo!()
+        self.pos == self.input.len()
     }
 
     // Skip comments and whitespace
     fn skip_whitespace(&mut self) {
-        todo!()
+        if let Some(m) = self.whitespace.find(&self.input[self.pos..]) {
+            self.pos += m.end()
+        }
     }
 
     /// Get the next token if possible.
@@ -219,6 +238,34 @@ impl<'input> Lexer<'input> {
     /// - Some(token) where the token is the next token.
     /// - Some(Error) if none of the recognizers work, i.e. if there is a lexer error.
     pub fn next(&mut self) -> Option<(TokenKind, Range<usize>)> {
-        todo!()
+    // pub fn next<'a>(&'a mut self) -> Option<Token<'input>> {
+        // TODO: Fix function signature
+        // We want to skip the whitespace before we do lexing
+        self.skip_whitespace();
+
+        if self.end_of_input() {
+            return None;
+        }
+
+        // Iterative implementation
+        let mut kind = Error;
+        let mut len = 1;
+
+        for (re, kind_for_re) in &self.matchers {
+            if let Some(m) = re.find(&self.input[self.pos..]) {
+                // If there is a match, update the default value
+                kind = *kind_for_re;
+                len = m.len();
+                break;
+            }
+        }
+
+        let token = Token {
+            kind, text: &self.input[self.pos..(self.pos + len)]
+        };
+
+        self.pos += len;
+
+        Some(token)
     }
 }
