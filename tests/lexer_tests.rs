@@ -153,6 +153,11 @@ fn   foo // hello int
 }
 
 #[test]
+fn lex_bad_comments() {
+    check_lexer_output!("/* Hi", vec![(Error, "/* Hi")]);
+}
+
+#[test]
 fn lex_error_test() {
     check_lexer_output!(
         "@^%%foo",

@@ -353,17 +353,3 @@ impl<'input> Lexer<'input> {
         token
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn poorly_formed_comments() {
-        let input = r"/* Regex sucks ";
-        
-        // cargo test testing -- --nocapture to see print
-        for token in lex(input).iter() {
-            println!("{:?}, {}", token.0, token.1);
-        }
-    }
-}
