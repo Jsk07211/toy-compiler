@@ -16,6 +16,7 @@ pub fn lex_into(input: String) -> LexedString {
 
     let mut tokens = Vec::new();
     while let Some(token) = lexer.next() {
+        println!("token: {}", token.0);
         tokens.push(token);
     }
 
@@ -298,7 +299,7 @@ impl<'input> Lexer<'input> {
             input,
             pos: 0,
             // Tries to match /**/, then //, then whitespace
-            whitespace: Regex::new(r"(?s)/\*.*?\*/|//[^\n]*\n|\A[[:space:]]*").unwrap(),
+            whitespace: Regex::new(r"(?s)/\*.*?\*/|//[^\n]*\n|\A[ \t\f\r\n\v]*").unwrap(),
             matchers,
         }
     }
