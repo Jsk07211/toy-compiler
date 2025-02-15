@@ -243,9 +243,11 @@ impl<'input> Lexer<'input> {
     fn new(input: &'input str) -> Self {
         // Hint: use multiline regexes for C-style comments.
         // Hint: use a matcher to emit errors for unclosed comments
+
+        // Matchers are sorted by priority (Low -> High)
         let matchers = [
-            (r"[0-9]+", Num),
             (r"[a-zA-Z_][a-zA-Z0-9_]*", Id),
+            (r"[0-9]+", Num),
             (r"int", Int),
             (r"struct", Struct),
             (r"nil", Nil),
@@ -285,7 +287,7 @@ impl<'input> Lexer<'input> {
             (r"\]", CloseBracket),
             (r"\{", OpenBrace),
             (r"\}", CloseBrace),
-            (r"?", QuestionMark),
+            (r"\?", QuestionMark),
         ]
         .into_iter()
         .map(|(re, kind)| (Regex::new(&format!(r"\A{re}")).unwrap(), kind))
@@ -320,8 +322,6 @@ impl<'input> Lexer<'input> {
     /// - Some(token) where the token is the next token.
     /// - Some(Error) if none of the recognizers work, i.e. if there is a lexer error.
     pub fn next(&mut self) -> Option<(TokenKind, Range<usize>)> {
-    // pub fn next<'a>(&'a mut self) -> Option<Token<'input>> {
-        // TODO: Fix function signature
         // We want to skip the whitespace before we do lexing
         self.skip_whitespace();
 
@@ -335,174 +335,20 @@ impl<'input> Lexer<'input> {
 
         for (re, kind_for_re) in &self.matchers {
             if let Some(m) = re.find(&self.input[self.pos..]) {
-                // If there is a match, update the default value
-                kind = *kind_for_re;
-                len = m.len();
-                break;
+                if m.len() >= len {
+                    // Priority to longest string
+                    // In case of a length tie, matchers are arranged by priority
+                    kind = *kind_for_re;
+                    len = m.len();
+                }
             }
         }
 
         let token = Some((kind, Range { start: self.pos, end: self.pos + len }));
+        println!("{:?}", token);
 
         self.pos += len;
 
         token
     }
 }
-
-// /**
-//  * TODO: Replace test cases here
-//  * Should test:
-//  *  Symbol lexemes
-//  *  Block comments
-//  *  Ambiguity resolution
-//  *  Support for unclosed comments - Error token
-//  */
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    // SECTION: Helpers
-
-}
-
-// #[cfg(test)]
-// mod tests {
-//     use super::*;
-
-//     // SECTION: helpers
-
-//     // Create an id token
-//     fn id(text: &str) -> Token {
-//         Token { kind: Id, text }
-//     }
-
-//     // Create a num token
-//     fn num(text: &str) -> Token {
-//         Token { kind: Num, text }
-//     }
-
-//     // Create an error token
-//     fn error(text: &str) -> Token {
-//         Token { kind: Error, text }
-//     }
-
-//     // Create a token with only one lexeme (anything except id, num, error).
-//     fn t(kind: TokenKind) -> Token<'static> {
-//         Token {
-//             kind,
-//             text: match kind {
-//                 Id | Num | Error => unreachable!(),
-//                 Assign => ":=",
-//                 Print => "$print",
-//                 Read => "$read",
-//                 If => "$if",
-//                 LBrace => "{",
-//                 RBrace => "}",
-//                 Plus => "+",
-//                 Minus => "-",
-//                 Mul => "*",
-//                 Div => "/",
-//                 Lt => "<",
-//             },
-//         }
-//     }
-    
-
-    // SECTION: tests
-
-//     #[test]
-//     fn skip_whitespace() {
-//         let mut lexer = Lexer::new("foo");
-//         lexer.skip_whitespace();
-//         assert_eq!(lexer.pos, 0);
-//         let mut lexer = Lexer::new(" \n\t  foo");
-//         lexer.skip_whitespace();
-//         assert_eq!(lexer.pos, 5);
-//         let mut lexer = Lexer::new(" // stuff\n\t  foo ");
-//         lexer.skip_whitespace();
-//         assert_eq!(lexer.pos, 13);
-//     }
-
-//     #[test]
-//     fn empty() {
-//         assert_eq!(get_tokens(""), vec![]);
-//         assert_eq!(get_tokens("  \n//hello\n"), vec![]);
-//         assert_eq!(get_tokens("  \n//hi"), vec![]);
-//     }
-
-//     #[test]
-//     fn single_token() {
-//         let tests = [
-//             ("x", vec![id("x")]),
-//             ("print", vec![id("print")]),
-//             ("if", vec![id("if")]),
-//             ("yolo", vec![id("yolo")]),
-//             ("3", vec![num("3")]),
-//             ("0345678910", vec![num("0345678910")]),
-//             ("%", vec![error("%")]),
-//             (":=", vec![t(Assign)]),
-//             ("$print", vec![t(Print)]),
-//             ("$read", vec![t(Read)]),
-//             ("$if", vec![t(If)]),
-//             ("{", vec![t(LBrace)]),
-//             ("}", vec![t(RBrace)]),
-//             ("+", vec![t(Plus)]),
-//             ("-", vec![t(Minus)]),
-//             ("*", vec![t(Mul)]),
-//             ("/", vec![t(Div)]),
-//             ("<", vec![t(Lt)]),
-//         ];
-
-//         for (input, expected) in tests {
-//             assert_eq!(
-//                 get_tokens(input),
-//                 expected,
-//                 "the lexer produced the wrong results for the input {input:?}"
-//             )
-//         }
-//     }
-
-//     #[test]
-//     fn multi_token() {
-//         assert_eq!(
-//             get_tokens("x$print$read$if{}+0-*$/<"),
-//             vec![
-//                 id("x"),
-//                 t(Print),
-//                 t(Read),
-//                 t(If),
-//                 t(LBrace),
-//                 t(RBrace),
-//                 t(Plus),
-//                 num("0"),
-//                 t(Minus),
-//                 t(Mul),
-//                 error("$"),
-//                 t(Div),
-//                 t(Lt),
-//             ]
-//         );
-//         assert_eq!(
-//             get_tokens("x yz $print $read $if { } +  0   -  //hi\n * $ read / < "),
-//             vec![
-//                 id("x"),
-//                 id("yz"),
-//                 t(Print),
-//                 t(Read),
-//                 t(If),
-//                 t(LBrace),
-//                 t(RBrace),
-//                 t(Plus),
-//                 num("0"),
-//                 t(Minus),
-//                 t(Mul),
-//                 error("$"),
-//                 id("read"),
-//                 t(Div),
-//                 t(Lt),
-//             ]
-//         );
-//     }
-// }
