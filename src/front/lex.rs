@@ -279,15 +279,18 @@ impl<'input> Lexer<'input> {
             (Regex::new(r"\{").unwrap(), OpenBrace),
             (Regex::new(r"\}").unwrap(), CloseBrace),
             (Regex::new(r"?").unwrap(), QuestionMark),
-            // Checks if comment doesn't end with */
-            (Regex::new(r"(?m)/\*[^\*/]*$").unwrap(), Error),
+            // Checks if comment doesn't start with a /* or end with */
+            (Regex::new(r"(?s)\A(?:(?!\/\*).)*?\*\/|\/\*(?:(?!\*\/).)*?$").unwrap(), Error),
         ];
 
+        // CITE: https://stackoverflow.com/questions/406230/regular-expression-to-match-a-line-that-doesnt-contain-a-word
         Lexer {
             input,
             pos: 0,
             // Tries to match /* */, then //, then whitespace
-            whitespace: Regex::new(r"(?m)/\*[^\*/]*\*/|//.+\n|\A(?:[ \t\f\r\n\v]|(?://.*))*").unwrap(),
+            // (?:(?!\/\*).)*?
+            // (?s)\/\*(?:(?!\*\\).)*?\*\/ -> non-capturing group that does negative lookahead (?!) so *\ is not there and matches with any chara .
+            whitespace: Regex::new(r"(?s)\/\*(?:(?!\*\\).)*?\*\/|\/\/[^\n]*\n|\A[ \t\f\r\n\v]*").unwrap(),
             matchers,
         }
     }
