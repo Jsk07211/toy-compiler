@@ -64,89 +64,47 @@ pub enum TokenKind {
     #[display("error")]
     /// represents a contiguous series of lexing errors
     Error,
-    #[display("num")]
     Num,
-    #[display("id")]
     Id,
-    #[display("int")]
     Int,
-    #[display("struct")]
     Struct,
-    #[display("nil")]
     Nil,
-    #[display("break")]
     Break,
-    #[display("continue")]
     Continue,
-    #[display("return")]
     Return,
-    #[display("if")]
     If,
-    #[display("else")]
     Else,
-    #[display("while")]
     While,
-    #[display("new")]
     New,
-    #[display("let")]
     Let,
-    #[display("extern")]
     Extern,
-    #[display("fn")]
     Fn,
-    #[display("and")]
     And,
-    #[display("or")]
     Or,
-    #[display("not")]
     Not,
-    #[display(":")]
     Colon,
-    #[display(";")]
     Semicolon,
-    #[display(",")]
     Comma,
-    #[display("->")]
     Arrow,
-    #[display("&")]
     Ampersand,
-    #[display("+")]
     Plus,
-    #[display("-")]
     Dash,
-    #[display("*")]
     Star,
-    #[display("/")]
     Slash,
-    #[display("==")]
     Equal,
-    #[display("!=")]
     NotEq,
-    #[display("<")]
     Lt,
-    #[display("<=")]
     Lte,
-    #[display(">")]
     Gt,
-    #[display(">=")]
     Gte,
-    #[display(".")]
     Dot,
-    #[display("=")]
     Gets,
-    #[display("(")]
     OpenParen,
-    #[display(")")]
     CloseParen,
-    #[display("[")]
     OpenBracket,
-    #[display("]")]
     CloseBracket,
-    #[display("{{")]
     OpenBrace,
-    #[display("}}")]
     CloseBrace,
-    #[display("?")]
     QuestionMark,
 }
 
