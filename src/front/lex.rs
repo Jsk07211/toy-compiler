@@ -12,12 +12,10 @@ pub fn lex(input: &str) -> LexedString {
 
 /// lex the input to create a token stream, taking ownership of the input.
 pub fn lex_into(input: String) -> LexedString {
-    println!("\nStarting new lexer!\n");
     let mut lexer = Lexer::new(&input);
 
     let mut tokens = Vec::new();
     while let Some(token) = lexer.next() {
-        println!("token: {}", input.get(token.1.clone()).unwrap());
         tokens.push(token);
     }
 
@@ -200,9 +198,6 @@ struct Lexer<'input> {
 
 impl<'input> Lexer<'input> {
     fn new(input: &'input str) -> Self {
-        // Hint: use multiline regexes for C-style comments.
-        // Hint: use a matcher to emit errors for unclosed comments - Needed for length ties, otherwise /* will parse to * and /
-
         // Matchers are sorted by priority (Low -> High)
         let matchers = [
             // Comment error: // no newline
@@ -307,7 +302,6 @@ impl<'input> Lexer<'input> {
         }
 
         let token = Some((kind, Range { start: self.pos, end: self.pos + len }));
-        println!("{:?}", token);
 
         self.pos += len;
 
