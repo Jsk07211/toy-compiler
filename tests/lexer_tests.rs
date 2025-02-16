@@ -167,7 +167,7 @@ fn lex_bad_comments() {
 
 #[test]
 fn lex_bad_string() {
-    check_lexer_output!("@", vec![(Error, "@")]);
+    check_lexer_output!("@2", vec![(Error, "@"), (Num, "2")]);
 }
 
 #[test]
