@@ -205,6 +205,10 @@ impl<'input> Lexer<'input> {
 
         // Matchers are sorted by priority (Low -> High)
         let matchers = [
+            // Comment error: // no newline
+            (r"(?://[^\n]*)", Error),
+            // Comment error: /* no closing block comment
+            (r"(?s)/\*.*(?:[^\*]/|\*[^/]|[^\*][^/])$", Error),
             (r"[a-zA-Z_][a-zA-Z0-9_]*", Id),
             (r"[0-9]+", Num),
             (r"int", Int),

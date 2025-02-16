@@ -155,6 +155,9 @@ fn   foo // hello int
 #[test]
 fn lex_bad_comments() {
     check_lexer_output!("/* Hi", vec![(Error, "/* Hi")]);
+    check_lexer_output!("/* H*i", vec![(Error, "/* H*i")]);
+    check_lexer_output!("/* Hi/", vec![(Error, "/* Hi/")]);
+    check_lexer_output!("/* H*i /", vec![(Error, "/* H*i /")]);
 }
 
 #[test]
