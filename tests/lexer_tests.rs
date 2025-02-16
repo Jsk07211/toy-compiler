@@ -159,6 +159,9 @@ fn lex_bad_comments() {
     check_lexer_output!("/* Hi/", vec![(Error, "/* Hi/")]);
     check_lexer_output!("/* H*i /", vec![(Error, "/* H*i /")]);
     check_lexer_output!("/*Hi *abc", vec![(Error, "/*Hi *abc")]);
+
+    // Bad block comment regex will technically flag this out, but the comments
+    // get removed as whitespace before we iterate through the string
     check_lexer_output!("/*Hi */abc", vec![(Id, "abc")]);
 }
 
