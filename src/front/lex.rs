@@ -61,9 +61,6 @@ pub struct LexIter<'a> {
 )]
 #[allow(missing_docs)]
 pub enum TokenKind {
-    #[display("error")]
-    /// represents a contiguous series of lexing errors
-    Error,
     Num,
     Id,
     Int,
@@ -106,6 +103,8 @@ pub enum TokenKind {
     OpenBrace,
     CloseBrace,
     QuestionMark,
+    /// represents a contiguous series of lexing errors
+    Error,
 }
 
 // SECTION: trait impls
