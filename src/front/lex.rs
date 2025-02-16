@@ -202,7 +202,7 @@ impl<'input> Lexer<'input> {
         let matchers = [
             // Comment error: // no newline
             (r"(?://[^\n]*)", Error),
-            // Comment error: /* no closing block comment
+            // Comment error: /* no closing block comment (Capture group matches in multiples of two)
             (r"(?s)/\*.*(?:[^\*]/|\*[^/]|[^\*][^/])$", Error),
             (r"[a-zA-Z_][a-zA-Z0-9_]*", Id),
             (r"[0-9]+", Num),

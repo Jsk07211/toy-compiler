@@ -158,6 +158,8 @@ fn lex_bad_comments() {
     check_lexer_output!("/* H*i", vec![(Error, "/* H*i")]);
     check_lexer_output!("/* Hi/", vec![(Error, "/* Hi/")]);
     check_lexer_output!("/* H*i /", vec![(Error, "/* H*i /")]);
+    check_lexer_output!("/*Hi *abc", vec![(Error, "/*Hi *abc")]);
+    check_lexer_output!("/*Hi */abc", vec![(Id, "abc")]);
 }
 
 #[test]
