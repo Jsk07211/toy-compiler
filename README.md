@@ -61,6 +61,7 @@ src/
 └── utils.rs                   # Various definitions used across the compiler
 test-inputs/                   # Various test files
 tests/                         # Various test harnesses
+zip-submission.sh              # You can use this shell script to create zip files for Gradescope
 ```
 
 Some general notes:
@@ -276,6 +277,13 @@ For each assignment,
 - If something works on your computer but not on the autograder, then whatever
   verdict the autograder gives holds.
 - You have to pass interactive grading to pass the assignment.
+
+### Submitting to the autograder
+
+You have to submit either via GitHub or a zip file (the zip file should contain
+only the source directory).  To create the zip file, you can run
+`./zip-submission.sh` in the repo (it requires the tools `zip` and `zsh` to be
+installed), and it will create the right zip file for you.
 
 ### The autograder setup
 
