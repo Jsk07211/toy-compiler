@@ -19,10 +19,7 @@ pub fn lex_into(input: String) -> LexedString {
         tokens.push(token);
     }
 
-    LexedString {
-        input,
-        tokens,
-    }
+    LexedString { input, tokens }
 }
 
 /// an input string with its token stream, post-lexing.
@@ -301,7 +298,13 @@ impl<'input> Lexer<'input> {
             }
         }
 
-        let token = Some((kind, Range { start: self.pos, end: self.pos + len }));
+        let token = Some((
+            kind,
+            Range {
+                start: self.pos,
+                end: self.pos + len,
+            },
+        ));
 
         self.pos += len;
 
