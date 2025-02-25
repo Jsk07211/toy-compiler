@@ -66,5 +66,6 @@ inputs in later assignments, and your parser will parse those programs.
 
 ## Test cases
 
-The autograder will have hidden handwritten tests for this one.  You will see
-only the name of the test as a hint.
+In addition to the randomly generated tests, the autograder will also have
+hidden handwritten tests for this assignment.  For the hidden tests, you will
+see only the name of the test as a hint.
