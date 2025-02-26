@@ -8,3 +8,4 @@ pub mod front;
 pub mod middle;
 pub mod types;
 pub mod utils;
+pub mod vm;
