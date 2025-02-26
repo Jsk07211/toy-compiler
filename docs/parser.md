@@ -6,7 +6,7 @@ assignment.**
 For this assignment, you need to implement everything under the `front::parse`
 module.  You can test the compiler using the following output options (`-o` flags):
 - `ast` should print the AST like a Rust data structure printed via the `Debug` trait.
-- `astj` should print the AST as a JSON file.
+- `ast-json` should print the AST as a JSON file.
 - `source` should pretty-print the program (like `rustfmt`) based on the AST.
 
 ## The grammar
@@ -31,8 +31,8 @@ parser implementation.
 
 1. Convert the C♭ grammar to LL(1).  This is already homework.
 2. Read the helpers given in `parse.rs`.
-2. Read the AST definition in `ast.rs`.
-3. Create parser functions for each nonterminal in your grammar, just like how
+3. Read the AST definition in `ast.rs`.
+4. Create parser functions for each nonterminal in your grammar, just like how
    we did in the in-class examples.  For example, to parse a `foo` and to return
    a `Foo` AST node on success, you'd create a function like:
    ```
@@ -41,13 +41,13 @@ parser implementation.
    As you factorize the grammar, you may need to return parts of an AST node
    from a parser (a `parse_...` function).  You can use tuples to return
    multiple values.
-4. Implement the parsers top-down if you want to navigate building the parser
+5. Implement the parsers top-down if you want to navigate building the parser
    using my tests.  If you are following this, you may need to put dummy parsers
    to make progress (e.g., have `expr` parse just a variable at first, then fill
    in later).  You can implement them bottom-up if you write your own tests.  As
    I don't know how your grammar looks, I cannot directly provide you test
    cases.
-5. You will need to write lots of test cases to make sure your parser works
+6. You will need to write lots of test cases to make sure your parser works
    properly.  If you make them whole programs, you can use my compiler on
    `griffin` to calculate the expected output.
 
