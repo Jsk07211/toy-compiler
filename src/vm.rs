@@ -56,10 +56,11 @@ impl Value {
         if let Value::FnPtr(f) = self {
             Ok(*f)
         } else {
-            Err(TypeError(format!("Expected a function pointer, got {self:?}")))
+            Err(TypeError(format!(
+                "Expected a function pointer, got {self:?}"
+            )))
         }
     }
-
 }
 
 /// Stack frames
@@ -96,16 +97,52 @@ pub enum RuntimeError {
     TypeError(String),
     #[error("undefined variable: {0}")]
     UndefinedVariable(Id),
+    #[error("unknown extern: {0} : {1}")]
+    UnknownExtern(Id, Type),
+    #[error("read_num: input ended prematurely")]
+    EndOfInput,
 }
 
 type Result<T> = std::result::Result<T, RuntimeError>;
 
 /// Run the program to completion.
-pub fn run(p: &Program) -> Result<i64> {
-    let mut vm = Vm::new(p);
+///
+/// Return the return code and the list of numbers printed to the stdout.
+pub fn run(p: &Program, input: Vec<i64>) -> Result<(i64, Vec<i64>)> {
+    let vm = Vm::try_new(p, input)?;
     vm.run()
 }
 
+// Externs available for the program.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Extern {
+    PrintNum,
+    ReadNum,
+}
+
+impl Extern {
+    fn with_id(self) -> (Id, Self) {
+        match self {
+            Extern::PrintNum => (id("print_num"), self),
+            Extern::ReadNum => (id("read_num"), self),
+        }
+    }
+}
+
+impl TryFrom<(&Id, &Type)> for Extern {
+    type Error = RuntimeError;
+
+    fn try_from((func, sig): (&Id, &Type)) -> std::result::Result<Self, Self::Error> {
+        let int = Type::int_ty();
+        match func.as_str() {
+            "print_num" if *sig == Type::fn_ty(vec![int], int) => Ok(Extern::PrintNum),
+            "read_num" if *sig == Type::fn_ty(vec![], int) => Ok(Extern::ReadNum),
+            _ => Err(UnknownExtern(*func, *sig)),
+        }
+    }
+}
+
+// The virtual machine state.
 struct Vm<'prog> {
     // the program's source code
     program: &'prog Program,
@@ -119,40 +156,57 @@ struct Vm<'prog> {
     frame: Frame<'prog>,
     // next available heap address
     next_address: usize,
+    // remaining input `read_num` can consume. ordered in reverse so that the
+    // next input number can be popped.
+    input: Vec<i64>,
+    // the numbers printed via `print_num`.
+    output: Vec<i64>,
+    // external functions available to this program
+    externs: Map<Id, Extern>,
 }
 
 impl<'prog> Vm<'prog> {
-    fn new(program: &'prog Program) -> Self {
+    fn try_new(program: &'prog Program, input: Vec<i64>) -> Result<Self> {
         let frame = mk_frame(program, &id("main"), vec![], Some(id("@ret")));
         let dummy_frame = frame.clone();
         let mut this = Self {
             program,
-            funptrs: program.funptrs().keys().map(|f| (*f, Value::FnPtr(*f))).collect(),
+            funptrs: program
+                .funptrs()
+                .keys()
+                .map(|f| (*f, Value::FnPtr(*f)))
+                .collect(),
             heap: Map::new(),
             call_stack: Vec::new(),
             frame,
             next_address: 0,
+            input,
+            output: Vec::new(),
+            externs: program
+                .externs()
+                .iter()
+                .map(|p| Extern::try_from(p).map(Extern::with_id))
+                .collect::<Result<_>>()?,
         };
 
         // Add a dummy stack frame for collecting the final return value.  This
         // frame is same as main's frame except that the only local variable is @ret.
-        this.call_stack
-            .push(Frame {
-                env: Map::from([(id("@ret"), Value::Int(-1))]),
-                ..dummy_frame
-            });
+        this.call_stack.push(Frame {
+            env: Map::from([(id("@ret"), Value::Int(-1))]),
+            ..dummy_frame
+        });
 
-        this
+        Ok(this)
     }
 
-    fn run(&mut self) -> Result<i64> {
+    fn run(mut self) -> Result<(i64, Vec<i64>)> {
         // Run the machine until the call stack is empty
         while !self.call_stack.is_empty() {
             self.step()?;
         }
 
         match self.frame.env.get(&id("@ret")) {
-            Some(Value::Int(r)) => Ok(*r),
+            Some(Value::Int(r)) => Ok((*r, (self.output))),
             Some(v) => Err(TypeError(format!(
                 "The program returned a non-int value: {:?}",
                 v
@@ -171,7 +225,9 @@ impl<'prog> Vm<'prog> {
     }
 
     fn lookup(&self, x: Id) -> Result<&Value> {
-        self.frame.env.get(&x)
+        self.frame
+            .env
+            .get(&x)
             .or_else(|| self.funptrs.get(&x))
             .ok_or(UndefinedVariable(x))
     }
@@ -181,7 +237,7 @@ impl<'prog> Vm<'prog> {
         Ok(())
     }
 
-    // Get a mutable reference to the given memory location 
+    // Get a mutable reference to the given memory location
     fn get_heap_mut(&mut self, addr: Address) -> Result<&mut Value> {
         use Address::*;
         match addr {
@@ -190,7 +246,10 @@ impl<'prog> Vm<'prog> {
             Elem(base, idx) => {
                 if let Value::Array(arr) = self.get_heap_mut(Base(base))? {
                     let size = arr.len();
-                    usize::try_from(idx).ok().and_then(|i| arr.get_mut(i)).ok_or(ArrayOutOfBounds(idx as i64, size))
+                    usize::try_from(idx)
+                        .ok()
+                        .and_then(|i| arr.get_mut(i))
+                        .ok_or(ArrayOutOfBounds(idx as i64, size))
                 } else {
                     Err(InvalidAddress)
                 }
@@ -245,16 +304,38 @@ impl<'prog> Vm<'prog> {
                 self.bind(*lhs, Value::Int(result))?;
             }
             Call { lhs, callee, args } => {
-                let callee_frame = mk_frame(
-                    &self.program,
-                    &self.lookup(*callee)?.get_fn()?,
-                    args.iter()
-                        .map(|x| self.lookup(*x).cloned())
-                        .collect::<Result<_>>()?,
-                    *lhs,
-                );
-                self.call_stack
-                    .push(std::mem::replace(&mut self.frame, callee_frame));
+                // check if we are dealing with a built-in extern.
+                match self.lookup(*callee) {
+                    Ok(callee) => {
+                        let callee_frame = mk_frame(
+                            &self.program,
+                            &callee.get_fn()?,
+                            args.iter()
+                                .map(|x| self.lookup(*x).cloned())
+                                .collect::<Result<_>>()?,
+                            *lhs,
+                        );
+                        self.call_stack
+                            .push(std::mem::replace(&mut self.frame, callee_frame));
+                    }
+                    Err(err) => {match self.externs.get(callee) {
+                        Some(Extern::ReadNum) => {
+                            let n = self.input.pop().ok_or(EndOfInput)?;
+                            if let Some(lhs) = lhs {
+                                self.bind(*lhs, Value::Int(n))?;
+                            }
+                        }
+                        Some(Extern::PrintNum) => {
+                            if args.len() != 1 {
+                                return Err(TypeError(
+                                    "print_num is called with more than one number".to_string(),
+                                ));
+                            }
+                            self.output.push(self.lookup(args[0])?.get_int()?);
+                        }
+                        None => return Err(err),
+                    }},
+                }
             }
             Cmp {
                 lhs,
@@ -310,11 +391,16 @@ impl<'prog> Vm<'prog> {
             } => {
                 let idx = self.lookup(*idx)?.get_int()?;
                 let Address::Base(alloc) = self.lookup(*src)?.get_addr()? else {
-                    return Err(TypeError("Argument of $gep does not point to a top-level heap allocation".to_string()));
+                    return Err(TypeError(
+                        "Argument of $gep does not point to a top-level heap allocation"
+                            .to_string(),
+                    ));
                 };
 
                 let Value::Array(arr) = self.get_heap_mut(Address::Base(alloc))? else {
-                    return Err(TypeError("Argument of $gep does not point to an array".to_string()));
+                    return Err(TypeError(
+                        "Argument of $gep does not point to an array".to_string(),
+                    ));
                 };
 
                 if *checked {
@@ -325,17 +411,29 @@ impl<'prog> Vm<'prog> {
 
                 self.bind(*lhs, Value::Address(Address::Elem(alloc, idx as usize)))?;
             }
-            Gfp { lhs, src, sid: _, fld } => {
+            Gfp {
+                lhs,
+                src,
+                sid: _,
+                fld,
+            } => {
                 let Address::Base(alloc) = self.lookup(*src)?.get_addr()? else {
-                    return Err(TypeError("Argument of $gfp does not point to a top-level heap allocation".to_string()));
+                    return Err(TypeError(
+                        "Argument of $gfp does not point to a top-level heap allocation"
+                            .to_string(),
+                    ));
                 };
 
                 let Value::Struct(s) = self.get_heap_mut(Address::Base(alloc))? else {
-                    return Err(TypeError("Argument of $gfp does not point to a struct".to_string()));
+                    return Err(TypeError(
+                        "Argument of $gfp does not point to a struct".to_string(),
+                    ));
                 };
 
-                if ! s.contains_key(fld) {
-                    return Err(TypeError(format!("Argument of $gfp does not point to a struct with the field `{fld}`")));
+                if !s.contains_key(fld) {
+                    return Err(TypeError(format!(
+                        "Argument of $gfp does not point to a struct with the field `{fld}`"
+                    )));
                 }
 
                 self.bind(*lhs, Value::Address(Address::Field(alloc, *fld)))?;
@@ -343,7 +441,7 @@ impl<'prog> Vm<'prog> {
             Load { lhs, src } => {
                 let value = self.get_heap_mut(self.lookup(*src)?.get_addr()?)?.clone();
                 self.bind(*lhs, value)?;
-            },
+            }
             Store { dst, op } => {
                 let value = self.lookup(*op)?.clone();
                 *self.get_heap_mut(self.lookup(*dst)?.get_addr()?)? = value;
