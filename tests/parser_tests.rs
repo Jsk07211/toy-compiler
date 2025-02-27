@@ -5,10 +5,14 @@ use expect_test::{expect, Expect};
 // Check if the parser returns a parse error on the given input.
 macro_rules! assert_parse_error {
     ($input:expr) => {
-	let input = $input;
-	let actual = parse(&lex(input));
-        assert!(actual.is_err(), "Expected a parse error on input:\n{input}\nGot:{}\n", actual.unwrap());
-    }
+        let input = $input;
+        let actual = parse(&lex(input));
+        assert!(
+            actual.is_err(),
+            "Expected a parse error on input:\n{input}\nGot:{}\n",
+            actual.unwrap()
+        );
+    };
 }
 
 // Pretty-print the parsed program and check whether it is same as the expected program
@@ -17,7 +21,9 @@ macro_rules! assert_parse_error {
 // RUST_BACKTRACE=1 to see which call to this function has failed.
 fn check_parser_output(input: &str, expect: Expect) {
     expect.assert_eq(
-	&parse(&lex(input)).expect("Parser failed to parse the input").to_string()
+        &parse(&lex(input))
+            .expect("Parser failed to parse the input")
+            .to_string(),
     );
 }
 
@@ -39,16 +45,22 @@ fn struct_death_test() {
 
 #[test]
 fn extern_test() {
-    check_parser_output("extern foo: () -> int;", expect![[r#"
+    check_parser_output(
+        "extern foo: () -> int;",
+        expect![[r#"
         extern foo: () -> int;
 
 
-    "#]]);
-    check_parser_output("extern foo: (int, int, &int) -> int;", expect![[r#"
+    "#]],
+    );
+    check_parser_output(
+        "extern foo: (int, int, &int) -> int;",
+        expect![[r#"
         extern foo: (int, int, &int) -> int;
 
 
-    "#]]);
+    "#]],
+    );
 }
 
 #[test]
@@ -60,15 +72,20 @@ fn extern_death_test() {
 
 #[test]
 fn struct_test() {
-    check_parser_output("struct foo { x: int }", expect![[r#"
+    check_parser_output(
+        "struct foo { x: int }",
+        expect![[r#"
         struct foo {
           x: int
         }
 
 
 
-    "#]]);
-    check_parser_output("struct foo { x: int, y: foo }", expect![[r#"
+    "#]],
+    );
+    check_parser_output(
+        "struct foo { x: int, y: foo }",
+        expect![[r#"
         struct foo {
           x: int,
           y: foo
@@ -76,23 +93,33 @@ fn struct_test() {
 
 
 
-    "#]]);
+    "#]],
+    );
 }
 
 #[test]
 fn fn_test() {
-    check_parser_output("fn foo() -> int {}", expect![[r#"
+    check_parser_output(
+        "fn foo() -> int {}",
+        expect![[r#"
         fn foo() -> int {
         }
-    "#]]);
-    check_parser_output("fn foo(x: int) -> int {}", expect![[r#"
+    "#]],
+    );
+    check_parser_output(
+        "fn foo(x: int) -> int {}",
+        expect![[r#"
         fn foo(x: int) -> int {
         }
-    "#]]);
-    check_parser_output("fn foo(x: int, y: int) -> int {}", expect![[r#"
+    "#]],
+    );
+    check_parser_output(
+        "fn foo(x: int, y: int) -> int {}",
+        expect![[r#"
         fn foo(x: int, y: int) -> int {
         }
-    "#]]);
+    "#]],
+    );
 }
 
 #[test]
@@ -103,157 +130,219 @@ fn fn_death_test() {
 
 #[test]
 fn typ_test() {
-    check_parser_output("struct foo { x: &int }", expect![[r#"
+    check_parser_output(
+        "struct foo { x: &int }",
+        expect![[r#"
         struct foo {
           x: &int
         }
 
 
 
-    "#]]);
-    check_parser_output("struct foo { x: bar }", expect![[r#"
+    "#]],
+    );
+    check_parser_output(
+        "struct foo { x: bar }",
+        expect![[r#"
         struct foo {
           x: bar
         }
 
 
 
-    "#]]);
-    check_parser_output("struct foo { x: &bar }", expect![[r#"
+    "#]],
+    );
+    check_parser_output(
+        "struct foo { x: &bar }",
+        expect![[r#"
         struct foo {
           x: &bar
         }
 
 
 
-    "#]]);
-    check_parser_output("struct foo { x: [int] }", expect![[r#"
+    "#]],
+    );
+    check_parser_output(
+        "struct foo { x: [int] }",
+        expect![[r#"
         struct foo {
           x: [int]
         }
 
 
 
-    "#]]);
-    check_parser_output("struct foo { x: () -> int }", expect![[r#"
+    "#]],
+    );
+    check_parser_output(
+        "struct foo { x: () -> int }",
+        expect![[r#"
         struct foo {
           x: () -> int
         }
 
 
 
-    "#]]);
-    check_parser_output("struct foo { x: &(&[&int]) -> int }", expect![[r#"
+    "#]],
+    );
+    check_parser_output(
+        "struct foo { x: &(&[&int]) -> int }",
+        expect![[r#"
         struct foo {
           x: &(&[&int]) -> int
         }
 
 
 
-    "#]]);
+    "#]],
+    );
 }
 
 #[test]
 fn decl_test() {
-    check_parser_output("fn foo() -> int {let;}", expect![[r#"
+    check_parser_output(
+        "fn foo() -> int {let;}",
+        expect![[r#"
         fn foo() -> int {
         }
-    "#]]);
-    check_parser_output("fn foo() -> int {let x: int;}", expect![[r#"
+    "#]],
+    );
+    check_parser_output(
+        "fn foo() -> int {let x: int;}",
+        expect![[r#"
         fn foo() -> int {
           let x: int;
 
         }
-    "#]]);
-    check_parser_output("fn foo() -> int {let x: int, y: &int;}", expect![[r#"
+    "#]],
+    );
+    check_parser_output(
+        "fn foo() -> int {let x: int, y: &int;}",
+        expect![[r#"
         fn foo() -> int {
           let x: int, y: &int;
 
         }
-    "#]]);
-    check_parser_output("fn foo() -> int {let x: int, y: &int; let; let x: int, z: &int;}", expect![[r#"
+    "#]],
+    );
+    check_parser_output(
+        "fn foo() -> int {let x: int, y: &int; let; let x: int, z: &int;}",
+        expect![[r#"
         fn foo() -> int {
           let x: int, y: &int, z: &int;
 
         }
-    "#]]);
+    "#]],
+    );
 }
 
 #[test]
 fn break_test() {
-    check_parser_output("fn foo() -> int {break;}", expect![[r#"
+    check_parser_output(
+        "fn foo() -> int {break;}",
+        expect![[r#"
         fn foo() -> int {
           break;
         }
-    "#]]);
+    "#]],
+    );
 }
 
 #[test]
 fn continue_test() {
-    check_parser_output("fn foo() -> int {continue;}", expect![[r#"
+    check_parser_output(
+        "fn foo() -> int {continue;}",
+        expect![[r#"
         fn foo() -> int {
           continue;
         }
-    "#]]);
+    "#]],
+    );
 }
 
 #[test]
 fn return_test() {
-    check_parser_output("fn foo() -> int {return x;}", expect![[r#"
+    check_parser_output(
+        "fn foo() -> int {return x;}",
+        expect![[r#"
         fn foo() -> int {
           return x;
         }
-    "#]]);
+    "#]],
+    );
 }
 
 #[test]
 fn call_test() {
-    check_parser_output("fn foo() -> int {foo();}", expect![[r#"
+    check_parser_output(
+        "fn foo() -> int {foo();}",
+        expect![[r#"
         fn foo() -> int {
           foo();
         }
-    "#]]);
-    check_parser_output("fn foo() -> int {foo(x);}", expect![[r#"
+    "#]],
+    );
+    check_parser_output(
+        "fn foo() -> int {foo(x);}",
+        expect![[r#"
         fn foo() -> int {
           foo(x);
         }
-    "#]]);
-    check_parser_output("fn foo() -> int {foo(x,y);}", expect![[r#"
+    "#]],
+    );
+    check_parser_output(
+        "fn foo() -> int {foo(x,y);}",
+        expect![[r#"
         fn foo() -> int {
           foo(x, y);
         }
-    "#]]);
+    "#]],
+    );
 }
 
 #[test]
 fn assign_test() {
-    check_parser_output("fn foo() -> int {x = y;}", expect![[r#"
+    check_parser_output(
+        "fn foo() -> int {x = y;}",
+        expect![[r#"
         fn foo() -> int {
           x = y;
         }
-    "#]]);
-    check_parser_output("fn foo() -> int {x.foo[bar].* = foo(x,y);}", expect![[r#"
+    "#]],
+    );
+    check_parser_output(
+        "fn foo() -> int {x.foo[bar].* = foo(x,y);}",
+        expect![[r#"
         fn foo() -> int {
           (x.foo[bar]).* = foo(x, y);
         }
-    "#]]);
+    "#]],
+    );
 }
 
 #[test]
 fn if_test() {
-    check_parser_output("fn foo() -> int {if x {}}", expect![[r#"
+    check_parser_output(
+        "fn foo() -> int {if x {}}",
+        expect![[r#"
         fn foo() -> int {
           if x {
           }
         }
-    "#]]);
-    check_parser_output("fn foo() -> int {if x {} else {}}", expect![[r#"
+    "#]],
+    );
+    check_parser_output(
+        "fn foo() -> int {if x {} else {}}",
+        expect![[r#"
         fn foo() -> int {
           if x {
           }
         }
-    "#]]);
-    check_parser_output("fn foo() -> int {if x {break;} else {continue;}}", expect![[r#"
+    "#]],
+    );
+    check_parser_output(
+        "fn foo() -> int {if x {break;} else {continue;}}",
+        expect![[r#"
         fn foo() -> int {
           if x {
             break;
@@ -261,25 +350,32 @@ fn if_test() {
             continue;
           }
         }
-    "#]]);
+    "#]],
+    );
 }
 
 #[test]
 fn while_test() {
-    check_parser_output("fn foo() -> int {while x {}}", expect![[r#"
+    check_parser_output(
+        "fn foo() -> int {while x {}}",
+        expect![[r#"
         fn foo() -> int {
           while x {
           }
         }
-    "#]]);
-    check_parser_output("fn foo() -> int {while x {break; continue;}}", expect![[r#"
+    "#]],
+    );
+    check_parser_output(
+        "fn foo() -> int {while x {break; continue;}}",
+        expect![[r#"
         fn foo() -> int {
           while x {
             break;
             continue;
           }
         }
-    "#]]);
+    "#]],
+    );
 }
 
 #[test]
@@ -297,86 +393,134 @@ fn stmt_death_test() {
 
 #[test]
 fn expr_test() {
-    check_parser_output("fn foo() -> int {x = y;}", expect![[r#"
+    check_parser_output(
+        "fn foo() -> int {x = y;}",
+        expect![[r#"
         fn foo() -> int {
           x = y;
         }
-    "#]]);
-    check_parser_output("fn foo() -> int {x = 0;}", expect![[r#"
+    "#]],
+    );
+    check_parser_output(
+        "fn foo() -> int {x = 0;}",
+        expect![[r#"
         fn foo() -> int {
           x = 0;
         }
-    "#]]);
-    check_parser_output("fn foo() -> int {x = nil;}", expect![[r#"
+    "#]],
+    );
+    check_parser_output(
+        "fn foo() -> int {x = nil;}",
+        expect![[r#"
         fn foo() -> int {
           x = nil;
         }
-    "#]]);
-    check_parser_output("fn foo() -> int {x = new y;}", expect![[r#"
+    "#]],
+    );
+    check_parser_output(
+        "fn foo() -> int {x = new y;}",
+        expect![[r#"
         fn foo() -> int {
           x = new y;
         }
-    "#]]);
-    check_parser_output("fn foo() -> int {x = [int; y];}", expect![[r#"
+    "#]],
+    );
+    check_parser_output(
+        "fn foo() -> int {x = [int; y];}",
+        expect![[r#"
         fn foo() -> int {
           x = [int; y];
         }
-    "#]]);
-    check_parser_output("fn foo() -> int {x = [foo; y];}", expect![[r#"
+    "#]],
+    );
+    check_parser_output(
+        "fn foo() -> int {x = [foo; y];}",
+        expect![[r#"
         fn foo() -> int {
           x = [foo; y];
         }
-    "#]]);
-    check_parser_output("fn foo() -> int {x = y + z;}", expect![[r#"
+    "#]],
+    );
+    check_parser_output(
+        "fn foo() -> int {x = y + z;}",
+        expect![[r#"
         fn foo() -> int {
           x = y + z;
         }
-    "#]]);
-    check_parser_output("fn foo() -> int {x = a and b;}", expect![[r#"
+    "#]],
+    );
+    check_parser_output(
+        "fn foo() -> int {x = a and b;}",
+        expect![[r#"
         fn foo() -> int {
           x = a and b;
         }
-    "#]]);
-    check_parser_output("fn foo() -> int {x = a or b;}", expect![[r#"
+    "#]],
+    );
+    check_parser_output(
+        "fn foo() -> int {x = a or b;}",
+        expect![[r#"
         fn foo() -> int {
           x = a or b;
         }
-    "#]]);
-    check_parser_output("fn foo() -> int {x = -y;}", expect![[r#"
+    "#]],
+    );
+    check_parser_output(
+        "fn foo() -> int {x = -y;}",
+        expect![[r#"
         fn foo() -> int {
           x = -y;
         }
-    "#]]);
-    check_parser_output("fn foo() -> int {x = y.*;}", expect![[r#"
+    "#]],
+    );
+    check_parser_output(
+        "fn foo() -> int {x = y.*;}",
+        expect![[r#"
         fn foo() -> int {
           x = y.*;
         }
-    "#]]);
-    check_parser_output("fn foo() -> int {x = y[z];}", expect![[r#"
+    "#]],
+    );
+    check_parser_output(
+        "fn foo() -> int {x = y[z];}",
+        expect![[r#"
         fn foo() -> int {
           x = y[z];
         }
-    "#]]);
-    check_parser_output("fn foo() -> int {x = y.foo;}", expect![[r#"
+    "#]],
+    );
+    check_parser_output(
+        "fn foo() -> int {x = y.foo;}",
+        expect![[r#"
         fn foo() -> int {
           x = y.foo;
         }
-    "#]]);
-    check_parser_output("fn foo() -> int {x = y(z, t);}", expect![[r#"
+    "#]],
+    );
+    check_parser_output(
+        "fn foo() -> int {x = y(z, t);}",
+        expect![[r#"
         fn foo() -> int {
           x = y(z, t);
         }
-    "#]]);
-    check_parser_output("fn foo() -> int {x = y ? z : t;}", expect![[r#"
+    "#]],
+    );
+    check_parser_output(
+        "fn foo() -> int {x = y ? z : t;}",
+        expect![[r#"
         fn foo() -> int {
           x = y ? z : t;
         }
-    "#]]);
-    check_parser_output("fn foo() -> int {x = (y ? z : t) + (u - v);}", expect![[r#"
+    "#]],
+    );
+    check_parser_output(
+        "fn foo() -> int {x = (y ? z : t) + (u - v);}",
+        expect![[r#"
         fn foo() -> int {
           x = (y ? z : t) + (u - v);
         }
-    "#]]);
+    "#]],
+    );
 }
 
 #[test]

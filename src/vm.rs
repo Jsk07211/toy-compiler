@@ -318,7 +318,7 @@ impl<'prog> Vm<'prog> {
                         self.call_stack
                             .push(std::mem::replace(&mut self.frame, callee_frame));
                     }
-                    Err(err) => {match self.externs.get(callee) {
+                    Err(err) => match self.externs.get(callee) {
                         Some(Extern::ReadNum) => {
                             let n = self.input.pop().ok_or(EndOfInput)?;
                             if let Some(lhs) = lhs {
@@ -334,7 +334,7 @@ impl<'prog> Vm<'prog> {
                             self.output.push(self.lookup(args[0])?.get_int()?);
                         }
                         None => return Err(err),
-                    }},
+                    },
                 }
             }
             Cmp {

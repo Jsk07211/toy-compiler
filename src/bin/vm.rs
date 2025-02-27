@@ -35,12 +35,17 @@ fn main() {
     let text = String::from_utf8(std::fs::read(&args.program).expect("file should be readable"))
         .expect("input characters should be utf8");
 
-    let input = args.input_file.as_ref().map_or(vec![], |file| String::from_utf8(std::fs::read(file).expect("file should be readable"))
-        .expect("input characters should be utf8")
-        .split_whitespace()
-        .filter(|s| !s.is_empty())
-        .map(|s| s.parse::<i64>().expect("the input file should contain only numbers"))
-        .collect());
+    let input = args.input_file.as_ref().map_or(vec![], |file| {
+        String::from_utf8(std::fs::read(file).expect("file should be readable"))
+            .expect("input characters should be utf8")
+            .split_whitespace()
+            .filter(|s| !s.is_empty())
+            .map(|s| {
+                s.parse::<i64>()
+                    .expect("the input file should contain only numbers")
+            })
+            .collect()
+    });
 
     let lir = if args.program.ends_with(".lir") {
         match text.parse::<lir::Program>() {
