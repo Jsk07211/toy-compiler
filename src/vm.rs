@@ -246,10 +246,7 @@ impl<'prog> Vm<'prog> {
             Elem(base, idx) => {
                 if let Value::Array(arr) = self.get_heap_mut(Base(base))? {
                     let size = arr.len();
-                    usize::try_from(idx)
-                        .ok()
-                        .and_then(|i| arr.get_mut(i))
-                        .ok_or(ArrayOutOfBounds(idx as i64, size))
+                    arr.get_mut(idx).ok_or(ArrayOutOfBounds(idx as i64, size))
                 } else {
                     Err(InvalidAddress)
                 }
@@ -276,13 +273,13 @@ impl<'prog> Vm<'prog> {
                 let addr = Allocation(self.next_address);
                 self.next_address += 1;
                 self.heap
-                    .insert(addr, Value::Array(vec![zero(&self.program, *typ); n_elem]));
+                    .insert(addr, Value::Array(vec![zero(self.program, *typ); n_elem]));
                 self.bind(*lhs, Value::Address(Address::Base(addr)))?;
             }
             AllocSingle { lhs, typ } => {
                 let addr = Allocation(self.next_address);
                 self.next_address += 1;
-                self.heap.insert(addr, zero(&self.program, *typ));
+                self.heap.insert(addr, zero(self.program, *typ));
                 self.bind(*lhs, Value::Address(Address::Base(addr)))?;
             }
             Arith {
@@ -308,7 +305,7 @@ impl<'prog> Vm<'prog> {
                 match self.lookup(*callee) {
                     Ok(callee) => {
                         let callee_frame = mk_frame(
-                            &self.program,
+                            self.program,
                             &callee.get_fn()?,
                             args.iter()
                                 .map(|x| self.lookup(*x).cloned())
@@ -403,10 +400,8 @@ impl<'prog> Vm<'prog> {
                     ));
                 };
 
-                if *checked {
-                    if idx < 0 || idx as usize > arr.len() {
-                        return Err(ArrayOutOfBounds(idx, arr.len()));
-                    }
+                if *checked && (idx < 0 || idx as usize > arr.len()) {
+                    return Err(ArrayOutOfBounds(idx, arr.len()));
                 }
 
                 self.bind(*lhs, Value::Address(Address::Elem(alloc, idx as usize)))?;
