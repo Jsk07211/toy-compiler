@@ -102,35 +102,61 @@ impl<'a> Parser<'a> {
 
     // if the next token is `tk` advances the iterator and returns true,
     // otherwise returns false (including when there are no more tokens).
-    fn eat(&mut self, _tk: Tk) -> bool {
-        todo!()
+    fn eat(&mut self, tk: Tk) -> bool {
+        if self.next_is(tk) {
+            self.0.next();
+            true
+        } else {
+            false
+        }
     }
 
     // returns an Ok(lx) or Err result depending on whether the next token is
     // `tk`, advancing the iterator on an Ok result; `lx` is the lexeme
     // associated with the expected token.
-    fn expect(&mut self, _tk: Tk) -> Result<&str, ParseError> {
-        todo!()
+    fn expect(&mut self, tk: Tk) -> Result<&str, ParseError> {
+        if self.next_is(tk) {
+            let Some((_, (_, lx))) = self.0.next() else {
+                return Err(ParseError::EmptyTokenStream);
+            };
+            Ok(lx)
+        } else {
+            Err(ParseError::UnexpectedToken(self.get_idx().unwrap()))
+        }
     }
 
     // returns an Ok(tk, lx) or Err result depending on whether the next token
     // is contained in `tks`, advancing the iterator on an Ok result; `tk` is
     // the actual token matched and `lx` is the associated lexeme.
-    fn expect_one_of(&mut self, _tks: &[Tk]) -> Result<(Tk, &str), ParseError> {
+    fn expect_one_of(&mut self, tks: &[Tk]) -> Result<(Tk, &str), ParseError> {
         todo!()
     }
 
     // returns the next token without advancing the iterator, or an error if
     // there is no next token.
     fn peek(&mut self) -> Result<Tk, ParseError> {
-        todo!()
+        self.0
+            .peek()
+            .map(|&(_, (kind, _))| kind)
+            .ok_or(ParseError::EmptyTokenStream)
+    }
+
+    // Extension of peek: Check if next token is what I want without consuming it
+    fn next_is(&mut self, tk: Tk) -> bool {
+        self.peek().map(|kind| tk == kind).unwrap_or(false)
     }
 
     // returns the next token without advancing the iterator if it is contained
     // in `tks`, or an error if the next token is not in `tks` or there is no
     // next token.
-    fn peek_one_of(&mut self, _tks: &[Tk]) -> Result<Tk, ParseError> {
-        todo!()
+    fn peek_one_of(&mut self, tks: &[Tk]) -> Result<Tk, ParseError> {
+        let kind = self.peek()?;
+        if tks.contains(&kind) {
+            Ok(kind)
+        } else {
+            // Can unwrap because peek checks for end of stream
+            Err(ParseError::UnexpectedToken(self.get_idx().unwrap()))
+        }
     }
 
     // returns whether the token stream is empty.
