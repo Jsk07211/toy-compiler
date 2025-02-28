@@ -17,3 +17,6 @@ Cargo.lock
 # Added by cargo
 
 /target
+
+# zip file generated for gradescope
+submission.zip
