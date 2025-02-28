@@ -129,7 +129,8 @@ impl<'a> Parser<'a> {
     // is contained in `tks`, advancing the iterator on an Ok result; `tk` is
     // the actual token matched and `lx` is the associated lexeme.
     fn expect_one_of(&mut self, tks: &[Tk]) -> Result<(Tk, &str), ParseError> {
-        todo!()
+        let kind = self.peek_one_of(tks)?;
+        Ok((kind, self.expect(kind).unwrap()))
     }
 
     // returns the next token without advancing the iterator, or an error if
