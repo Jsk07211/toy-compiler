@@ -100,6 +100,8 @@ impl<'a> Parser<'a> {
         }
     }
 
+    // TODO: Create a next function
+
     // if the next token is `tk` advances the iterator and returns true,
     // otherwise returns false (including when there are no more tokens).
     fn eat(&mut self, tk: Tk) -> bool {
@@ -175,6 +177,19 @@ impl<'a> Parser<'a> {
 // SECTION: your own parsing functions for the LL(1) grammar you built
 
 // This is the template for the parser for the `program` nonterminal.
-fn parse_program(_parser: &mut Parser) -> Result<Program<Unvalidated>, ParseError> {
+fn parse_program(parser: &mut Parser) -> Result<Program<Unvalidated>, ParseError> {
+    let mut stmts = vec![];
+
+    while !parser.is_empty() {
+        stmts.push(parse_stmt(parser)?);
+    }
     todo!()
+}
+
+fn parse_stmt(_parser: &mut Parser) -> Result<Stmt, ParseError> {
+    todo!()
+
+    // Peek here
+    // if not exp, consume token and figure out next steps
+    // else, call parse exp?
 }
