@@ -15,11 +15,11 @@ unop ::= ((`-`|`not`))* postfix_op
 postfix_op ::= base index*
 
 base ::= id
-      | num
-      | `nil`
-      | `new` type
-      | `[` type `;` exp `]`
-      | `(` exp `)` 
+       | num
+       | `nil`
+       | `new` type
+       | `[` type `;` exp `]`
+       | `(` exp `)` 
 
 index ::= `(` LIST (exp) `)`
         | `[` exp `]`                        
@@ -109,7 +109,7 @@ FOLLOW(unop)
     = FOLLOW(index)
     = { `*`, `/` } ∪ FOLLOW(div_mul)
 
-FOLLOW(base) = FIRST(index) ∪ FOLLOW(unop)        // since index is nullable
+FOLLOW(base) = FIRST(index) ∪ FOLLOW(unop)
 
 FOLLOW(block) = { `else` } ∪ FOLLOW(stmt)
 ```
