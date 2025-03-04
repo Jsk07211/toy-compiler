@@ -1,5 +1,9 @@
 //! parsing for cflat: an LL(1) recursive descent parser.
 
+use std::collections::BTreeSet;
+
+use itertools::structs;
+
 use crate::{
     front::{
         ast::*,
@@ -100,7 +104,11 @@ impl<'a> Parser<'a> {
         }
     }
 
-    // TODO: Create a next function
+    fn next(&mut self) -> Result<Tk, ParseError> {
+        let tk = self.peek()?;
+        self.0.next();
+        Ok(tk)
+    }
 
     // if the next token is `tk` advances the iterator and returns true,
     // otherwise returns false (including when there are no more tokens).
@@ -149,6 +157,12 @@ impl<'a> Parser<'a> {
         self.peek().map(|kind| tk == kind).unwrap_or(false)
     }
 
+    // Check if next token is in `tks` without advancing
+    fn next_is_one_of(&mut self, tks: &[Tk]) -> bool {
+        let kind = self.peek();
+        kind.is_ok() && tks.contains(&kind.unwrap())
+    }
+
     // returns the next token without advancing the iterator if it is contained
     // in `tks`, or an error if the next token is not in `tks` or there is no
     // next token.
@@ -178,21 +192,33 @@ impl<'a> Parser<'a> {
 
 // This is the template for the parser for the `program` nonterminal.
 fn parse_program(parser: &mut Parser) -> Result<Program<Unvalidated>, ParseError> {
-    let mut stmts = vec![];
+    // TODO: Fix this shit
+    // let mut stmts = vec![];
+
+    let mut structs= BTreeSet::new();
+    let mut externs = BTreeSet::new();
+    let mut functions = BTreeSet::new();
 
     while !parser.is_empty() {
-        stmts.push(parse_stmt(parser)?);
+        let token = parser.expect_one_of(&[Tk::Struct, Tk::Extern, Tk::Fn])?;
+        match token.0 {
+            Tk::Struct => todo!(),
+            _ => todo!(),
+        }
     }
-    todo!()
+
+    Ok(Program::try_new(structs, externs, functions)?)
 }
 
+// TODO: I screwed up the order
+
 fn parse_stmt(parser: &mut Parser) -> Result<Stmt, ParseError> {
-    let token = parser.peek()?;
+    // TODO: Fix this; auto consumes but we want to keep exp for assign and func call
+    let token = parser.next()?;
 
     // Ref ast.rs to see stmt retvals
     match token {
-        // Call(FunCall)
-        Tk::Fn => todo!(),
+        // TODO: Figure out when to call next to consume the token
         Tk::If => Ok(Stmt::If {
             guard: parse_exp(parser)?,
             tt: parse_block(parser)?,
@@ -205,20 +231,163 @@ fn parse_stmt(parser: &mut Parser) -> Result<Stmt, ParseError> {
         // TODO: Figure out how to parse expr I guess? These would be assignment statements
         // set the value at Place to the value of Exp
         // Assign(Place, Exp)
+        // Call(FunCall)
         _ => todo!(),
     }
-
-    // Peek here
-    // if not exp, consume token and figure out next steps
-    // else, call parse exp?
 }
 
-// TODO: Change retval; should return exp
-// Ref ast.rs to see exp retvals
-fn parse_exp(_parser: &mut Parser) -> Result<Exp, ParseError> {
-    todo!()
+fn parse_block(parser: &mut Parser) -> Result<Vec<Stmt>, ParseError> {
+    let mut stmts = vec![];
+
+    parser.expect(Tk::OpenBracket)?; // Immediately fails if it does not start with {
+    while parser.eat(Tk::CloseBracket) {
+        // Read until I hit a }; Eat consumes if able (Will only consume RBrace)
+        stmts.push(parse_stmt(parser)?);
+    }
+
+    Ok(stmts)
 }
 
-fn parse_block(_parser: &mut Parser) -> Result<Vec<Stmt>, ParseError> {
-    todo!()
+fn parse_exp(parser: &mut Parser) -> Result<Exp, ParseError> {
+    // let first = &[Tk::Dash, Tk::Not, Tk::Id, Tk::Num, Tk::Nil, Tk::New, Tk::OpenParen, Tk::OpenBracket];
+    // THIS IS SO WRONG OMFG
+    let logical_op = parse_logical_op(parser)?;
+
+    if parser.eat(Tk::QuestionMark) {
+        // Ternary statement
+        return Ok(Exp::new(ExpI::Select {
+            guard: logical_op,
+            tt: parse_exp(parser)?,
+            ff: parse_exp(parser)?,
+        }));
+    }
+
+    Ok(logical_op)
+}
+
+fn parse_logical_op(parser: &mut Parser) -> Result<Exp, ParseError> {
+    let cmp_op = parse_cmp_op(parser);
+
+    // TODO: See if I can recursively call parse_logical_op? Or if I have to somehow do a while loop
+    if parser.next_is_one_of(&[Tk::And, Tk::Or]) {
+        // Check that next token is definitely an op
+        return Ok(Exp::new(ExpI::BinOp {
+            op: get_binop(parser).unwrap(),
+            left: cmp_op?,
+            right: parse_cmp_op(parser)?,
+        }));
+    }
+
+    cmp_op
+}
+
+fn parse_cmp_op(parser: &mut Parser) -> Result<Exp, ParseError> {
+    let add_sub = parse_add_sub(parser);
+
+    if parser.next_is_one_of(&[Tk::Equal, Tk::NotEq, Tk::Lt, Tk::Lte, Tk::Gt, Tk::Gte]) {
+        // Check that next token is definitely an op
+        return Ok(Exp::new(ExpI::BinOp {
+            op: get_binop(parser).unwrap(),
+            left: add_sub?,
+            right: parse_add_sub(parser)?,
+        }));
+    }
+
+    add_sub
+}
+
+fn parse_add_sub(parser: &mut Parser) -> Result<Exp, ParseError> {
+    let div_mul = parse_div_mul(parser);
+
+    if parser.next_is_one_of(&[Tk::Plus, Tk::Dash]) {
+        // Check that next token is definitely an op
+        return Ok(Exp::new(ExpI::BinOp {
+            op: get_binop(parser).unwrap(),
+            left: div_mul?,
+            right: parse_div_mul(parser)?,
+        }));
+    }
+
+    div_mul
+}
+
+fn parse_div_mul(parser: &mut Parser) -> Result<Exp, ParseError> {
+    // &[Tk::Star, Tk::Slash]
+    let unop = parse_unop(parser);
+
+    if parser.next_is_one_of(&[Tk::Plus, Tk::Dash]) {
+        // Check that next token is definitely an op
+        return Ok(Exp::new(ExpI::BinOp {
+            op: get_binop(parser).unwrap(),
+            left: unop?,
+            right: parse_unop(parser)?,
+        }));
+    }
+
+    unop
+}
+
+fn parse_unop(parser: &mut Parser) -> Result<Exp, ParseError> {
+    if parser.next_is_one_of(&[Tk::Dash, Tk::Not]) {
+        // Definitely not handling the kleene star correctly
+        return Ok(Exp::new(ExpI::UnOp(
+            get_unop(parser).unwrap(),
+            parse_postfix_op(parser)?,
+        )));
+    }
+
+    parse_postfix_op(parser)
+}
+
+fn parse_postfix_op(parser: &mut Parser) -> Result<Exp, ParseError> {
+    // let base = parse_base(parser);
+    // TODO: add parse_index(parser);
+
+    parse_base(parser)
+}
+
+fn parse_base(parser: &mut Parser) -> Result<Exp, ParseError> {
+    let token = parser.peek()?;
+
+    match token {
+        Tk::Id => {
+            let id = Identifier::try_new(parser.expect(token)?)?;
+            Ok(Exp::new(ExpI::Val(Place::Id(id))))
+        }
+        Tk::Num => {
+            let n = parser.expect(token)?.parse::<i64>().unwrap();
+            Ok(Exp::new(ExpI::Num(NonNegative::try_new(n)?)))
+        }
+        _ => Err(ParseError::UnexpectedToken(parser.get_idx().unwrap())),
+    }
+}
+
+fn get_binop(parser: &mut Parser) -> Result<BinaryOp, ParseError> {
+    let token = parser.next()?;
+
+    match token {
+        Tk::And => Ok(BinaryOp::And),
+        Tk::Or => Ok(BinaryOp::Or),
+        Tk::Plus => Ok(BinaryOp::Add),
+        Tk::Dash => Ok(BinaryOp::Sub),
+        Tk::Star => Ok(BinaryOp::Mul),
+        Tk::Slash => Ok(BinaryOp::Div),
+        Tk::Equal => Ok(BinaryOp::Eq),
+        Tk::NotEq => Ok(BinaryOp::NotEq),
+        Tk::Lt => Ok(BinaryOp::Lt),
+        Tk::Lte => Ok(BinaryOp::Lte),
+        Tk::Gt => Ok(BinaryOp::Gt),
+        Tk::Gte => Ok(BinaryOp::Gte),
+        _ => Err(ParseError::UnexpectedToken(parser.get_idx().unwrap())),
+    }
+}
+
+fn get_unop(parser: &mut Parser) -> Result<UnaryOp, ParseError> {
+    let token = parser.next()?;
+
+    match token {
+        Tk::Dash => Ok(UnaryOp::Neg),
+        Tk::Not => Ok(UnaryOp::Not),
+        _ => Err(ParseError::UnexpectedToken(parser.get_idx().unwrap())),
+    }
 }
