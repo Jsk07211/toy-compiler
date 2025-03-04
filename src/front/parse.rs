@@ -267,7 +267,11 @@ fn parse_type(parser: &mut Parser) -> Result<Type, ParseError> {
         Tk::Int => Ok(Type::int_ty()),
         Tk::Id => Ok(Type::struct_ty(&Identifier::try_new(token.1)?)?),
         Tk::Ampersand => Ok(Type::ptr_ty(parse_type(parser)?)),
-        Tk::OpenBracket => Ok(Type::array_ty(parse_type(parser)?)),
+        Tk::OpenBracket => {
+            let typ = parse_type(parser)?;
+            parser.expect(Tk::CloseBracket)?;
+            Ok(Type::array_ty(typ))
+        },
         _ => Err(ParseError::UnexpectedToken(parser.get_idx().unwrap())),
     }
 }
