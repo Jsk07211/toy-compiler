@@ -83,7 +83,6 @@ fn struct_test() {
 
     "#]],
     );
-
 }
 
 #[test]

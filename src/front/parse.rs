@@ -195,7 +195,7 @@ fn parse_program(parser: &mut Parser) -> Result<Program<Unvalidated>, ParseError
     // TODO: Fix this shit
     // let mut stmts = vec![];
 
-    let mut structs= BTreeSet::new();
+    let mut structs = BTreeSet::new();
     let externs = BTreeSet::new();
     let functions = BTreeSet::new();
 
@@ -203,8 +203,11 @@ fn parse_program(parser: &mut Parser) -> Result<Program<Unvalidated>, ParseError
         let token = parser.expect_one_of(&[Tk::Struct, Tk::Extern, Tk::Fn])?;
         match token.0 {
             Tk::Struct => {
-                structs.insert(Struct::try_new(Identifier::try_new(parser.expect(Tk::Id)?)?, parse_struct(parser)?)?);
-            },
+                structs.insert(Struct::try_new(
+                    Identifier::try_new(parser.expect(Tk::Id)?)?,
+                    parse_struct(parser)?,
+                )?);
+            }
             Tk::Extern => todo!(),
             Tk::Fn => todo!(),
             _ => (),
@@ -218,13 +221,13 @@ fn parse_struct(parser: &mut Parser) -> Result<BTreeSet<Decl>, ParseError> {
     let mut decls = BTreeSet::new();
 
     parser.expect(Tk::OpenBrace)?; // Immediately fails if it does not start with {
-    decls.insert(parse_decl(parser)?);
 
-    while parser.eat(Tk::Comma) {
+    // TODO: Fails for empty structs with no decl
+    while !parser.eat(Tk::CloseBrace) {
         decls.insert(parse_decl(parser)?);
-    }
 
-    parser.expect(Tk::CloseBrace)?;
+        parser.peek_one_of(&[Tk::Comma, Tk::CloseBrace])?;
+    }
 
     Ok(decls)
 }
@@ -238,22 +241,42 @@ fn parse_decl(parser: &mut Parser) -> Result<Decl, ParseError> {
 }
 
 fn parse_type(parser: &mut Parser) -> Result<Type, ParseError> {
-    let token = parser.expect_one_of(&[Tk::Int, Tk::Id, Tk::Ampersand, Tk::OpenBracket, Tk::OpenParen])?;
+    let token = parser.expect_one_of(&[
+        Tk::Int,
+        Tk::Id,
+        Tk::Ampersand,
+        Tk::OpenBracket,
+        Tk::OpenParen,
+    ])?;
 
     match token.0 {
         Tk::Int => Ok(Type::int_ty()),
         Tk::Id => Ok(Type::struct_ty(&Identifier::try_new(token.1)?)?),
         Tk::Ampersand => Ok(Type::ptr_ty(parse_type(parser)?)),
         Tk::OpenBracket => Ok(Type::array_ty(parse_type(parser)?)),
-        Tk::OpenParen => todo!(), // funtype
+        Tk::OpenParen => {
+            let prms = get_list_types(parser)?;
+            parser.expect(Tk::Dash)?;
+            parser.expect(Tk::Gt)?;
+            let ret = parse_type(parser)?;
+            Ok(Type::fn_ty(prms, ret))
+        }
         _ => Err(ParseError::UnexpectedToken(parser.get_idx().unwrap())),
     }
 }
 
-fn get_list_types(parser: &mut Parser)
+fn get_list_types(parser: &mut Parser) -> Result<Vec<Type>, ParseError> {
+    let mut types = vec![];
+    while !parser.eat(Tk::CloseParen) {
+        types.push(parse_type(parser)?);
+        parser.peek_one_of(&[Tk::Comma, Tk::CloseParen])?;
+    }
+
+    Ok(types)
+}
 
 // TODO: I screwed up the order
-
+#[allow(dead_code)]
 fn parse_stmt(parser: &mut Parser) -> Result<Stmt, ParseError> {
     // TODO: Fix this; auto consumes but we want to keep exp for assign and func call
     let token = parser.next()?;
@@ -277,7 +300,7 @@ fn parse_stmt(parser: &mut Parser) -> Result<Stmt, ParseError> {
         _ => todo!(),
     }
 }
-
+#[allow(dead_code)]
 fn parse_block(parser: &mut Parser) -> Result<Vec<Stmt>, ParseError> {
     let mut stmts = vec![];
 
@@ -289,7 +312,7 @@ fn parse_block(parser: &mut Parser) -> Result<Vec<Stmt>, ParseError> {
 
     Ok(stmts)
 }
-
+#[allow(dead_code)]
 fn parse_exp(parser: &mut Parser) -> Result<Exp, ParseError> {
     // let first = &[Tk::Dash, Tk::Not, Tk::Id, Tk::Num, Tk::Nil, Tk::New, Tk::OpenParen, Tk::OpenBracket];
     // THIS IS SO WRONG OMFG
@@ -297,46 +320,62 @@ fn parse_exp(parser: &mut Parser) -> Result<Exp, ParseError> {
 
     if parser.eat(Tk::QuestionMark) {
         // Ternary statement
-        return Ok(Exp::select(logical_op,parse_exp(parser)?,parse_exp(parser)?));
+        return Ok(Exp::select(
+            logical_op,
+            parse_exp(parser)?,
+            parse_exp(parser)?,
+        ));
     }
 
     Ok(logical_op)
 }
-
+#[allow(dead_code)]
 fn parse_logical_op(parser: &mut Parser) -> Result<Exp, ParseError> {
     let cmp_op = parse_cmp_op(parser);
 
     // TODO: See if I can recursively call parse_logical_op? Or if I have to somehow do a while loop
     if parser.next_is_one_of(&[Tk::And, Tk::Or]) {
         // Check that next token is definitely an op
-        return Ok(Exp::binop(get_binop(parser)?, cmp_op?, parse_cmp_op(parser)?));
+        return Ok(Exp::binop(
+            get_binop(parser)?,
+            cmp_op?,
+            parse_cmp_op(parser)?,
+        ));
     }
 
     cmp_op
 }
-
+#[allow(dead_code)]
 fn parse_cmp_op(parser: &mut Parser) -> Result<Exp, ParseError> {
     let add_sub = parse_add_sub(parser);
 
     if parser.next_is_one_of(&[Tk::Equal, Tk::NotEq, Tk::Lt, Tk::Lte, Tk::Gt, Tk::Gte]) {
         // Check that next token is definitely an op
-        return Ok(Exp::binop(get_binop(parser)?, add_sub?, parse_add_sub(parser)?));
+        return Ok(Exp::binop(
+            get_binop(parser)?,
+            add_sub?,
+            parse_add_sub(parser)?,
+        ));
     }
 
     add_sub
 }
-
+#[allow(dead_code)]
 fn parse_add_sub(parser: &mut Parser) -> Result<Exp, ParseError> {
     let div_mul = parse_div_mul(parser);
 
     if parser.next_is_one_of(&[Tk::Plus, Tk::Dash]) {
         // Check that next token is definitely an op
-        return Ok(Exp::binop(get_binop(parser)?, div_mul?, parse_div_mul(parser)?));
+        return Ok(Exp::binop(
+            get_binop(parser)?,
+            div_mul?,
+            parse_div_mul(parser)?,
+        ));
     }
 
     div_mul
 }
-
+#[allow(dead_code)]
 fn parse_div_mul(parser: &mut Parser) -> Result<Exp, ParseError> {
     let unop = parse_unop(parser);
 
@@ -347,7 +386,7 @@ fn parse_div_mul(parser: &mut Parser) -> Result<Exp, ParseError> {
 
     unop
 }
-
+#[allow(dead_code)]
 fn parse_unop(parser: &mut Parser) -> Result<Exp, ParseError> {
     if parser.next_is_one_of(&[Tk::Dash, Tk::Not]) {
         // Definitely not handling the kleene star correctly
@@ -356,28 +395,24 @@ fn parse_unop(parser: &mut Parser) -> Result<Exp, ParseError> {
 
     parse_postfix_op(parser)
 }
-
+#[allow(dead_code)]
 fn parse_postfix_op(parser: &mut Parser) -> Result<Exp, ParseError> {
     // let base = parse_base(parser);
     // TODO: add parse_index(parser);
 
     parse_base(parser)
 }
-
+#[allow(dead_code)]
 fn parse_base(parser: &mut Parser) -> Result<Exp, ParseError> {
     let token = parser.peek()?;
 
     match token {
-        Tk::Id => {
-            Ok(Exp::id_str(parser.expect(token)?))
-        }
-        Tk::Num => {
-            Ok(Exp::num(NonNegative::try_new(parser.expect(token)?.parse::<i64>()?)?))
-        }
+        Tk::Id => Ok(Exp::id_str(parser.expect(token)?)?),
+        Tk::Num => Ok(Exp::num_int(parser.expect(token)?.parse::<i64>().unwrap())?),
         _ => Err(ParseError::UnexpectedToken(parser.get_idx().unwrap())),
     }
 }
-
+#[allow(dead_code)]
 fn get_binop(parser: &mut Parser) -> Result<BinaryOp, ParseError> {
     let token = parser.next()?;
 
@@ -397,7 +432,7 @@ fn get_binop(parser: &mut Parser) -> Result<BinaryOp, ParseError> {
         _ => Err(ParseError::UnexpectedToken(parser.get_idx().unwrap())),
     }
 }
-
+#[allow(dead_code)]
 fn get_unop(parser: &mut Parser) -> Result<UnaryOp, ParseError> {
     let token = parser.next()?;
 
