@@ -92,7 +92,7 @@ fn explain_err(stream: &LexedString, err: ParseError) -> String {
 #[derive(Clone, Debug)]
 struct Parser<'a>(std::iter::Peekable<std::iter::Enumerate<LexIter<'a>>>);
 
-#[allow(dead_code, reason = "Remove this when you use the parser helpers")]
+#[allow(dead_code)]
 impl<'a> Parser<'a> {
     fn new(stream: &'a LexedString) -> Result<Self, ParseError> {
         if stream.is_empty() {
@@ -135,9 +135,9 @@ impl<'a> Parser<'a> {
         }
     }
 
-    // returns an Ok(tk, lx) or Err result depending on whether the next token
-    // is contained in `tks`, advancing the iterator on an Ok result; `tk` is
-    // the actual token matched and `lx` is the associated lexeme.
+    /// returns an Ok(tk, lx) or Err result depending on whether the next token
+    /// is contained in `tks`, advancing the iterator on an Ok result; `tk` is
+    /// the actual token matched and `lx` is the associated lexeme.
     fn expect_one_of(&mut self, tks: &[Tk]) -> Result<(Tk, &str), ParseError> {
         let kind = self.peek_one_of(tks)?;
         Ok((kind, self.expect(kind).unwrap()))
@@ -196,18 +196,59 @@ fn parse_program(parser: &mut Parser) -> Result<Program<Unvalidated>, ParseError
     // let mut stmts = vec![];
 
     let mut structs= BTreeSet::new();
-    let mut externs = BTreeSet::new();
-    let mut functions = BTreeSet::new();
+    let externs = BTreeSet::new();
+    let functions = BTreeSet::new();
 
     while !parser.is_empty() {
         let token = parser.expect_one_of(&[Tk::Struct, Tk::Extern, Tk::Fn])?;
         match token.0 {
-            Tk::Struct => todo!(),
-            _ => todo!(),
+            Tk::Struct => {
+                structs.insert(Struct::try_new(Identifier::try_new(parser.expect(Tk::Id)?)?, parse_struct(parser)?)?);
+            },
+            Tk::Extern => todo!(),
+            Tk::Fn => todo!(),
+            _ => (),
         }
     }
 
     Ok(Program::try_new(structs, externs, functions)?)
+}
+
+fn parse_struct(parser: &mut Parser) -> Result<BTreeSet<Decl>, ParseError> {
+    let mut decls = BTreeSet::new();
+
+    parser.expect(Tk::OpenBrace)?; // Immediately fails if it does not start with {
+    while parser.eat(Tk::CloseBrace) {
+        // Read until I hit a }; Eat consumes if able (Will only consume RBrace)
+        // decls.insert(Decl {
+        //     name: Identifier::try_new(parser.expect(Tk::Id)?)?,
+        //     typ: parse_type(parser)?,
+        // });
+        let name = Identifier::try_new(parser.expect(Tk::Id)?)?;
+        parser.expect(Tk::Colon)?;
+        let typ = parse_type(parser)?;
+        decls.insert(Decl { name, typ });
+    }
+
+    Ok(decls)
+}
+
+fn parse_type(parser: &mut Parser) -> Result<Type, AstError> {
+    let token = parser.expect_one_of(&[Tk::Id, Tk::Ampersand, Tk::OpenBracket, Tk::OpenParen]).unwrap();
+
+    match token.0 {
+        Tk::Id => {
+            if token.1 == "int" {
+                Ok(Type::int_ty())
+            } else {
+                Type::struct_ty(&Identifier::try_new(token.1)?)
+            }
+        },
+        Tk::Ampersand => Ok(Type::ptr_ty(parse_type(parser)?)),
+        Tk::OpenBracket => Ok(Type::array_ty(parse_type(parser)?)),
+        Tk::OpenParen => todo!(), // funtype
+        _ => todo!(),
+    }
 }
 
 // TODO: I screwed up the order
@@ -239,8 +280,8 @@ fn parse_stmt(parser: &mut Parser) -> Result<Stmt, ParseError> {
 fn parse_block(parser: &mut Parser) -> Result<Vec<Stmt>, ParseError> {
     let mut stmts = vec![];
 
-    parser.expect(Tk::OpenBracket)?; // Immediately fails if it does not start with {
-    while parser.eat(Tk::CloseBracket) {
+    parser.expect(Tk::OpenBrace)?; // Immediately fails if it does not start with {
+    while parser.eat(Tk::CloseBrace) {
         // Read until I hit a }; Eat consumes if able (Will only consume RBrace)
         stmts.push(parse_stmt(parser)?);
     }
