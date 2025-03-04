@@ -111,5 +111,18 @@ FOLLOW(unop)
 
 FOLLOW(base) = FIRST(index) ∪ FOLLOW(unop)
 
+FOLLOW(index) = FIRST(index) ∪ FOLLLOW(postfix_op)
+
+FOLLOW(stmt) = { `}` } ∪ FIRST(stmt)
+FOLLOW(program) = {}
+FOLLOW(decl) = { `}`, `)`, `;` }
+FOLLOW(struct) 
+    = FOLLOW(extern)
+    = FOLLOW(function) 
+    = FIRST(struct) ∪ FIRST(extern) ∪ FIRST(function) ∪ FOLLOW(program)
+FOLLOW(let) = FIRST(let) ∪ FIRST(stmt) ∪ { `}` }
 FOLLOW(block) = { `else` } ∪ FOLLOW(stmt)
+
+FOLLOW(type) = { `]`, `)` } ∪ FOLLOW(decl) ∪ { `;`, `{` } ∪ FOLLOW(funtype)
+FOLLOW(funtype) = FOLLOW(type)
 ```
