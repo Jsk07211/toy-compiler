@@ -104,14 +104,15 @@ impl<'a> Parser<'a> {
         }
     }
 
+    /// Gets kind of next token and advances the iterator
     fn next(&mut self) -> Result<Tk, ParseError> {
         let tk = self.peek()?;
         self.0.next();
         Ok(tk)
     }
 
-    // if the next token is `tk` advances the iterator and returns true,
-    // otherwise returns false (including when there are no more tokens).
+    /// if the next token is `tk` advances the iterator and returns true,
+    /// otherwise returns false (including when there are no more tokens).
     fn eat(&mut self, tk: Tk) -> bool {
         if self.next_is(tk) {
             self.0.next();
@@ -121,9 +122,9 @@ impl<'a> Parser<'a> {
         }
     }
 
-    // returns an Ok(lx) or Err result depending on whether the next token is
-    // `tk`, advancing the iterator on an Ok result; `lx` is the lexeme
-    // associated with the expected token.
+    /// returns an Ok(lx) or Err result depending on whether the next token is
+    /// `tk`, advancing the iterator on an Ok result; `lx` is the lexeme
+    /// associated with the expected token.
     fn expect(&mut self, tk: Tk) -> Result<&str, ParseError> {
         if self.next_is(tk) {
             let Some((_, (_, lx))) = self.0.next() else {
@@ -143,8 +144,8 @@ impl<'a> Parser<'a> {
         Ok((kind, self.expect(kind).unwrap()))
     }
 
-    // returns the next token without advancing the iterator, or an error if
-    // there is no next token.
+    /// returns the next token without advancing the iterator, or an error if
+    /// there is no next token.
     fn peek(&mut self) -> Result<Tk, ParseError> {
         self.0
             .peek()
@@ -152,12 +153,12 @@ impl<'a> Parser<'a> {
             .ok_or(ParseError::EmptyTokenStream)
     }
 
-    // Extension of peek: Check if next token is what I want without consuming it
+    /// Extension of peek: Check if next token is what I want without consuming it
     fn next_is(&mut self, tk: Tk) -> bool {
         self.peek().map(|kind| tk == kind).unwrap_or(false)
     }
 
-    // Check if next token is in `tks` without advancing
+    /// Check if next token is in `tks` without advancing
     fn next_is_one_of(&mut self, tks: &[Tk]) -> bool {
         let kind = self.peek();
         kind.is_ok() && tks.contains(&kind.unwrap())
@@ -176,13 +177,13 @@ impl<'a> Parser<'a> {
         }
     }
 
-    // returns whether the token stream is empty.
+    /// returns whether the token stream is empty.
     fn is_empty(&mut self) -> bool {
         self.0.peek().is_none()
     }
 
-    // return the current token index, unless we're at the end of the token
-    // stream.
+    /// return the current token index, unless we're at the end of the token
+    /// stream.
     fn get_idx(&mut self) -> Option<usize> {
         self.0.peek().map(|&(idx, _)| idx)
     }
@@ -193,10 +194,8 @@ impl<'a> Parser<'a> {
 // This is the template for the parser for the `program` nonterminal.
 fn parse_program(parser: &mut Parser) -> Result<Program<Unvalidated>, ParseError> {
     // TODO: Fix this shit
-    // let mut stmts = vec![];
-
     let mut structs = BTreeSet::new();
-    let externs = BTreeSet::new();
+    let mut externs = BTreeSet::new();
     let functions = BTreeSet::new();
 
     while !parser.is_empty() {
@@ -205,10 +204,12 @@ fn parse_program(parser: &mut Parser) -> Result<Program<Unvalidated>, ParseError
             Tk::Struct => {
                 structs.insert(Struct::try_new(
                     Identifier::try_new(parser.expect(Tk::Id)?)?,
-                    parse_struct(parser)?,
+                    get_list_decl(parser, Tk::OpenBrace, Tk::CloseBrace)?,
                 )?);
             }
-            Tk::Extern => todo!(),
+            Tk::Extern => {
+                externs.insert(parse_extern(parser)?);
+            }
             Tk::Fn => todo!(),
             _ => (),
         }
@@ -217,19 +218,34 @@ fn parse_program(parser: &mut Parser) -> Result<Program<Unvalidated>, ParseError
     Ok(Program::try_new(structs, externs, functions)?)
 }
 
-fn parse_struct(parser: &mut Parser) -> Result<BTreeSet<Decl>, ParseError> {
+fn get_list_decl(
+    parser: &mut Parser,
+    start_tk: Tk,
+    end_tk: Tk,
+) -> Result<BTreeSet<Decl>, ParseError> {
     let mut decls = BTreeSet::new();
 
-    parser.expect(Tk::OpenBrace)?; // Immediately fails if it does not start with {
+    parser.expect(start_tk)?; // Immediately fails if it does not start with {
 
-    // TODO: Fails for empty structs with no decl
-    while !parser.eat(Tk::CloseBrace) {
+    if !parser.next_is(end_tk) {
         decls.insert(parse_decl(parser)?);
 
-        parser.peek_one_of(&[Tk::Comma, Tk::CloseBrace])?;
+        while parser.eat(Tk::Comma) {
+            decls.insert(parse_decl(parser)?);
+        }
     }
+    parser.expect(end_tk)?;
 
     Ok(decls)
+}
+
+fn parse_extern(parser: &mut Parser) -> Result<Decl, ParseError> {
+    let name = Identifier::try_new(parser.expect(Tk::Id)?)?;
+    parser.expect(Tk::Colon)?;
+    let typ = get_fn_type(parser)?;
+    parser.expect(Tk::Semicolon)?;
+
+    Ok(Decl { name, typ })
 }
 
 fn parse_decl(parser: &mut Parser) -> Result<Decl, ParseError> {
@@ -241,36 +257,51 @@ fn parse_decl(parser: &mut Parser) -> Result<Decl, ParseError> {
 }
 
 fn parse_type(parser: &mut Parser) -> Result<Type, ParseError> {
-    let token = parser.expect_one_of(&[
-        Tk::Int,
-        Tk::Id,
-        Tk::Ampersand,
-        Tk::OpenBracket,
-        Tk::OpenParen,
-    ])?;
+    if parser.next_is(Tk::OpenParen) {
+        return get_fn_type(parser);
+    }
+
+    let token = parser.expect_one_of(&[Tk::Int, Tk::Id, Tk::Ampersand, Tk::OpenBracket])?;
 
     match token.0 {
         Tk::Int => Ok(Type::int_ty()),
         Tk::Id => Ok(Type::struct_ty(&Identifier::try_new(token.1)?)?),
         Tk::Ampersand => Ok(Type::ptr_ty(parse_type(parser)?)),
         Tk::OpenBracket => Ok(Type::array_ty(parse_type(parser)?)),
-        Tk::OpenParen => {
-            let prms = get_list_types(parser)?;
-            parser.expect(Tk::Dash)?;
-            parser.expect(Tk::Gt)?;
-            let ret = parse_type(parser)?;
-            Ok(Type::fn_ty(prms, ret))
-        }
         _ => Err(ParseError::UnexpectedToken(parser.get_idx().unwrap())),
     }
 }
 
+/// Gets types of function parameters
+/// 
+/// Returns an error if structure of `(` LIST(type) `)` `->` type is not met
+fn get_fn_type(parser: &mut Parser) -> Result<Type, ParseError> {
+    parser.expect(Tk::OpenParen)?;
+    let prms = get_list_types(parser)?;
+    parser.expect(Tk::Arrow)?;
+    let ret = parse_type(parser)?;
+    Ok(Type::fn_ty(prms, ret))
+}
+
 fn get_list_types(parser: &mut Parser) -> Result<Vec<Type>, ParseError> {
     let mut types = vec![];
-    while !parser.eat(Tk::CloseParen) {
+    // while !parser.eat(Tk::CloseParen) {
+    //     types.push(parse_type(parser)?);
+    //     parser.peek_one_of(&[Tk::Comma, Tk::CloseParen])?;
+
+    //     if parser.next_is(Tk::Comma) {
+    //         parser.eat(Tk::Comma);
+    //     }
+    // }
+
+    if !parser.next_is(Tk::CloseParen) {
         types.push(parse_type(parser)?);
-        parser.peek_one_of(&[Tk::Comma, Tk::CloseParen])?;
+
+        while parser.eat(Tk::Comma) {
+            types.push(parse_type(parser)?);
+        }
     }
+    parser.expect(Tk::CloseParen)?;
 
     Ok(types)
 }
