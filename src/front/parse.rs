@@ -186,10 +186,39 @@ fn parse_program(parser: &mut Parser) -> Result<Program<Unvalidated>, ParseError
     todo!()
 }
 
-fn parse_stmt(_parser: &mut Parser) -> Result<Stmt, ParseError> {
-    todo!()
+fn parse_stmt(parser: &mut Parser) -> Result<Stmt, ParseError> {
+    let token = parser.peek()?;
+
+    // Ref ast.rs to see stmt retvals
+    match token {
+        // Call(FunCall)
+        Tk::Fn => todo!(),
+        Tk::If => Ok(Stmt::If {
+            guard: parse_exp(parser)?,
+            tt: parse_block(parser)?,
+            ff: parse_block(parser)?,
+        }),
+        Tk::While => Ok(Stmt::While(parse_exp(parser)?, parse_block(parser)?)),
+        Tk::Break => Ok(Stmt::Break),
+        Tk::Continue => Ok(Stmt::Continue),
+        Tk::Return => Ok(Stmt::Return(parse_exp(parser)?)),
+        // TODO: Figure out how to parse expr I guess? These would be assignment statements
+        // set the value at Place to the value of Exp
+        // Assign(Place, Exp)
+        _ => todo!(),
+    }
 
     // Peek here
     // if not exp, consume token and figure out next steps
     // else, call parse exp?
+}
+
+// TODO: Change retval; should return exp
+// Ref ast.rs to see exp retvals
+fn parse_exp(_parser: &mut Parser) -> Result<Exp, ParseError> {
+    todo!()
+}
+
+fn parse_block(_parser: &mut Parser) -> Result<Vec<Stmt>, ParseError> {
+    todo!()
 }
