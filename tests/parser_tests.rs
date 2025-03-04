@@ -516,3 +516,15 @@ fn expr_death_test() {
     assert_parse_error!("fn foo() -> int {x = foo.;}");
     assert_parse_error!("fn foo() -> int {x = x + y z;}");
 }
+
+#[test]
+fn simple_fn() {
+    check_parser_output(
+        "fn foo() -> int { return 5;}",
+        expect![[r#"
+          fn foo() -> int {
+          return 5;
+          }
+    "#]],
+    );
+}
