@@ -218,7 +218,13 @@ fn parse_struct(parser: &mut Parser) -> Result<BTreeSet<Decl>, ParseError> {
     let mut decls = BTreeSet::new();
 
     parser.expect(Tk::OpenBrace)?; // Immediately fails if it does not start with {
-    while parser.eat(Tk::CloseBrace) {
+
+    let name = Identifier::try_new(parser.expect(Tk::Id)?)?;
+    parser.expect(Tk::Colon)?;
+    let typ = parse_type(parser)?;
+    decls.insert(Decl { name, typ });
+
+    while parser.eat(Tk::Comma) {
         // Read until I hit a }; Eat consumes if able (Will only consume RBrace)
         // decls.insert(Decl {
         //     name: Identifier::try_new(parser.expect(Tk::Id)?)?,
@@ -230,24 +236,21 @@ fn parse_struct(parser: &mut Parser) -> Result<BTreeSet<Decl>, ParseError> {
         decls.insert(Decl { name, typ });
     }
 
+    parser.expect(Tk::CloseBrace)?;
+
     Ok(decls)
 }
 
-fn parse_type(parser: &mut Parser) -> Result<Type, AstError> {
-    let token = parser.expect_one_of(&[Tk::Id, Tk::Ampersand, Tk::OpenBracket, Tk::OpenParen]).unwrap();
+fn parse_type(parser: &mut Parser) -> Result<Type, ParseError> {
+    let token = parser.expect_one_of(&[Tk::Int, Tk::Id, Tk::Ampersand, Tk::OpenBracket, Tk::OpenParen])?;
 
     match token.0 {
-        Tk::Id => {
-            if token.1 == "int" {
-                Ok(Type::int_ty())
-            } else {
-                Type::struct_ty(&Identifier::try_new(token.1)?)
-            }
-        },
+        Tk::Int => Ok(Type::int_ty()),
+        Tk::Id => Ok(Type::struct_ty(&Identifier::try_new(token.1)?)?),
         Tk::Ampersand => Ok(Type::ptr_ty(parse_type(parser)?)),
         Tk::OpenBracket => Ok(Type::array_ty(parse_type(parser)?)),
         Tk::OpenParen => todo!(), // funtype
-        _ => todo!(),
+        _ => Err(ParseError::UnexpectedToken(parser.get_idx().unwrap())),
     }
 }
 

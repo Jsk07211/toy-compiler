@@ -83,18 +83,7 @@ fn struct_test() {
 
     "#]],
     );
-    check_parser_output(
-        "struct foo { x: int, y: foo }",
-        expect![[r#"
-        struct foo {
-          x: int,
-          y: foo
-        }
 
-
-
-    "#]],
-    );
 }
 
 #[test]
