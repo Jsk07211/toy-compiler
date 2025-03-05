@@ -193,7 +193,6 @@ impl<'a> Parser<'a> {
 
 // This is the template for the parser for the `program` nonterminal.
 fn parse_program(parser: &mut Parser) -> Result<Program<Unvalidated>, ParseError> {
-    // TODO: Fix this shit
     let mut structs = BTreeSet::new();
     let mut externs = BTreeSet::new();
     let mut functions = BTreeSet::new();
@@ -225,12 +224,9 @@ fn parse_struct(parser: &mut Parser) -> Result<Struct, ParseError> {
 }
 
 fn parse_extern(parser: &mut Parser) -> Result<Decl, ParseError> {
-    let name = Identifier::try_new(parser.expect(Tk::Id)?)?;
-    parser.expect(Tk::Colon)?;
-    let typ = get_fn_type(parser)?;
+    let decl = parse_decl(parser)?;
     parser.expect(Tk::Semicolon)?;
-
-    Ok(Decl { name, typ })
+    Ok(decl)
 }
 
 fn parse_function(parser: &mut Parser) -> Result<Function, ParseError> {
@@ -516,21 +512,22 @@ fn parse_postfix_op(parser: &mut Parser) -> Result<Exp, ParseError> {
 
 /// base ::= id | num | `nil` | `new` type | `[` type `;` exp `]` | `(` exp `)`
 fn parse_base(parser: &mut Parser) -> Result<Exp, ParseError> {
-    let token = parser.peek()?;
+    // Throws mutable borrow error otherwise
+    let pos = parser.get_idx().unwrap();
+    let token = parser.expect_one_of(&[Tk::Id, Tk::Num, Tk::Nil, Tk::New, Tk::OpenBracket, Tk::OpenParen])?;
 
-    match token {
-        Tk::Id => Ok(Exp::id_str(parser.expect(token)?)?),
-        Tk::Num => Ok(Exp::num_int(parser.expect(token)?.parse::<i64>().unwrap())?),
-        Tk::Nil => {
-            parser.next()?;
-            Ok(Exp::nil())
-        }
-        Tk::New => {
-            parser.next()?;
-            Ok(Exp::new_single(parse_type(parser)?))
-        }
+    match token.0 {
+        Tk::Id => Ok(Exp::id_str(token.1)?),
+        Tk::Num => {
+            if let Ok(n) = token.1.parse::<i64>() {
+                Ok(Exp::num_int(n)?)
+            } else {
+                Err(ParseError::InvalidI64(pos, token.1.to_string()))
+            }
+        },
+        Tk::Nil => Ok(Exp::nil()),
+        Tk::New => Ok(Exp::new_single(parse_type(parser)?)),
         Tk::OpenBracket => {
-            parser.next()?;
             let t = parse_type(parser)?;
             parser.expect(Tk::Semicolon)?;
             let amt = parse_exp(parser)?;
@@ -539,13 +536,12 @@ fn parse_base(parser: &mut Parser) -> Result<Exp, ParseError> {
             Ok(Exp::new_array(t, amt))
         }
         Tk::OpenParen => {
-            parser.next()?;
             let exp = parse_exp(parser)?;
             parser.expect(Tk::CloseParen)?;
 
             Ok(exp)
         }
-        _ => Err(ParseError::UnexpectedToken(parser.get_idx().unwrap())),
+        _ => Err(ParseError::UnexpectedToken(pos)),
     }
 }
 
