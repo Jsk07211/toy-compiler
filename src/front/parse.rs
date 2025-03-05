@@ -2,8 +2,6 @@
 
 use std::collections::BTreeSet;
 
-use itertools::structs;
-
 use crate::{
     front::{
         ast::*,
@@ -347,7 +345,7 @@ fn parse_stmt(parser: &mut Parser) -> Result<Stmt, ParseError> {
             let tt = parse_block(parser)?;
             let mut ff = vec![];
 
-            if parser.next_is(Tk::Else) {
+            if parser.eat(Tk::Else) {
                 ff = parse_block(parser)?;
             }
 
