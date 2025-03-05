@@ -249,7 +249,13 @@ fn parse_function(parser: &mut Parser) -> Result<Function, ParseError> {
     if !parser.next_is(Tk::CloseBrace) {
         while !parser.eat(Tk::CloseBrace) {
             if parser.eat(Tk::Let) {
-                locals.insert(parse_decl(parser)?);
+                while !parser.eat(Tk::Semicolon) {
+                    locals.insert(parse_decl(parser)?);
+
+                    while parser.eat(Tk::Comma) {
+                        locals.insert(parse_decl(parser)?);
+                    }
+                }
             } else {
                 stmts.push(parse_stmt(parser)?);
             }
@@ -272,14 +278,13 @@ fn get_list_decl(parser: &mut Parser, delims: (Tk, Tk)) -> Result<BTreeSet<Decl>
 
     parser.expect(delims.0)?; // Immediately fails if it does not start with correct delimiter
 
-    if !parser.next_is(delims.1) {
+    while !parser.eat(delims.1) {
         decls.insert(parse_decl(parser)?);
 
         while parser.eat(Tk::Comma) {
             decls.insert(parse_decl(parser)?);
         }
     }
-    parser.expect(delims.1)?;
 
     Ok(decls)
 }
@@ -346,27 +351,27 @@ fn parse_stmt(parser: &mut Parser) -> Result<Stmt, ParseError> {
                 tt: parse_block(parser)?,
                 ff: parse_block(parser)?,
             }
-        },
+        }
         Tk::While => {
             parser.next()?;
             Stmt::While(parse_exp(parser)?, parse_block(parser)?)
-        },
+        }
         Tk::Break => {
             parser.next()?;
             parser.expect(Tk::Semicolon)?;
             Stmt::Break
-        },
+        }
         Tk::Continue => {
             parser.next()?;
             parser.expect(Tk::Semicolon)?;
             Stmt::Continue
-        },
+        }
         Tk::Return => {
             parser.next()?;
             let ret = parse_exp(parser)?;
             parser.expect(Tk::Semicolon)?;
             Stmt::Return(ret)
-        },
+        }
         // TODO: Figure out how to parse expr I guess? These would be assignment statements
         // set the value at Place to the value of Exp
         // Assign(Place, Exp)
@@ -421,9 +426,8 @@ fn get_list_args(parser: &mut Parser) -> Result<Vec<Exp>, ParseError> {
 fn parse_block(parser: &mut Parser) -> Result<Vec<Stmt>, ParseError> {
     let mut stmts = vec![];
 
-    parser.expect(Tk::OpenBrace)?; // Immediately fails if it does not start with {
+    parser.expect(Tk::OpenBrace)?;
     while !parser.eat(Tk::CloseBrace) {
-        // Read until I hit a }; Eat consumes if able (Will only consume RBrace)
         stmts.push(parse_stmt(parser)?);
     }
 
