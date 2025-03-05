@@ -513,18 +513,29 @@ fn parse_postfix_op(parser: &mut Parser) -> Result<Exp, ParseError> {
 /// base ::= id | num | `nil` | `new` type | `[` type `;` exp `]` | `(` exp `)`
 fn parse_base(parser: &mut Parser) -> Result<Exp, ParseError> {
     // Throws mutable borrow error otherwise
-    let pos = parser.get_idx().unwrap();
-    let token = parser.expect_one_of(&[Tk::Id, Tk::Num, Tk::Nil, Tk::New, Tk::OpenBracket, Tk::OpenParen])?;
+    let token = parser.expect_one_of(&[
+        Tk::Id,
+        Tk::Num,
+        Tk::Nil,
+        Tk::New,
+        Tk::OpenBracket,
+        Tk::OpenParen,
+    ])?;
 
     match token.0 {
         Tk::Id => Ok(Exp::id_str(token.1)?),
         Tk::Num => {
-            if let Ok(n) = token.1.parse::<i64>() {
-                Ok(Exp::num_int(n)?)
+            let n = token.1.parse::<i64>();
+
+            if n.is_err() {
+                Err(ParseError::InvalidI64(
+                    parser.get_idx().unwrap(),
+                    token.1.to_string(),
+                ))
             } else {
-                Err(ParseError::InvalidI64(pos, token.1.to_string()))
+                Ok(Exp::num_int(n.unwrap())?)
             }
-        },
+        }
         Tk::Nil => Ok(Exp::nil()),
         Tk::New => Ok(Exp::new_single(parse_type(parser)?)),
         Tk::OpenBracket => {
