@@ -387,9 +387,9 @@ fn assign_call(parser: &mut Parser) -> Result<Stmt, ParseError> {
         if let ExpI::Val(place) = *exp {
             let value = parse_exp(parser)?;
             parser.expect(Tk::Semicolon)?;
-            return Ok(Stmt::Assign(place, value))
+            return Ok(Stmt::Assign(place, value));
         } else {
-            return Err(ParseError::InvalidAssignLhs(parser.get_idx().unwrap()))
+            return Err(ParseError::InvalidAssignLhs(parser.get_idx().unwrap()));
         }
     }
 
@@ -558,7 +558,13 @@ fn parse_postfix_op(parser: &mut Parser) -> Result<Exp, ParseError> {
 
     // TODO: Change this to a while
     if parser.next_is_one_of(&[Tk::OpenParen, Tk::OpenBracket, Tk::Dot]) {
-        return parse_index(parser, base)
+        let mut exp = parse_index(parser, base)?;
+
+        while parser.next_is_one_of(&[Tk::OpenParen, Tk::OpenBracket, Tk::Dot]) {
+            exp = parse_index(parser, exp)?;
+        }
+
+        return Ok(exp);
     }
 
     Ok(base)
