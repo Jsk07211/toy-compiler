@@ -1,6 +1,6 @@
 //! parsing for cflat: an LL(1) recursive descent parser.
 
-use std::{collections::BTreeSet, ops::Deref};
+use std::collections::BTreeSet;
 
 use crate::{
     front::{
