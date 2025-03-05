@@ -1,6 +1,6 @@
 //! parsing for cflat: an LL(1) recursive descent parser.
 
-use std::collections::BTreeSet;
+use std::{collections::BTreeSet, ops::Deref};
 
 use crate::{
     front::{
@@ -334,10 +334,8 @@ fn get_list_types(parser: &mut Parser) -> Result<Vec<Type>, ParseError> {
 }
 
 fn parse_stmt(parser: &mut Parser) -> Result<Stmt, ParseError> {
-    // TODO: Fix this; auto consumes but we want to keep exp for assign and func call
     let token = parser.peek()?;
 
-    // Ref ast.rs to see stmt retvals
     let stmt = match token {
         Tk::If => {
             parser.next()?;
@@ -385,26 +383,22 @@ fn parse_stmt(parser: &mut Parser) -> Result<Stmt, ParseError> {
 fn assign_call(parser: &mut Parser) -> Result<Stmt, ParseError> {
     let exp = parse_exp(parser)?;
 
-    let stmt = if parser.eat(Tk::Equal) {
+    if parser.eat(Tk::Gets) {
         if let ExpI::Val(place) = *exp {
             let value = parse_exp(parser)?;
-            Ok(Stmt::Assign(place, value))
+            parser.expect(Tk::Semicolon)?;
+            return Ok(Stmt::Assign(place, value))
         } else {
-            Err(ParseError::InvalidAssignLhs(parser.get_idx().unwrap()))
+            return Err(ParseError::InvalidAssignLhs(parser.get_idx().unwrap()))
         }
+    }
+
+    if let ExpI::Call(fun) = (*exp).clone() {
+        parser.expect(Tk::Semicolon)?;
+        Ok(Stmt::Call(fun))
     } else {
-        // exp is callee
-        // get list of function params
-        parser.expect(Tk::OpenParen)?;
-
-        Ok(Stmt::Call(FunCall {
-            callee: exp,
-            args: get_list_args(parser)?,
-        }))
-    }?;
-
-    parser.expect(Tk::Semicolon)?;
-    Ok(stmt)
+        Err(ParseError::InvalidStandaloneExp(parser.get_idx().unwrap()))
+    }
 }
 
 fn get_list_args(parser: &mut Parser) -> Result<Vec<Exp>, ParseError> {
@@ -485,13 +479,13 @@ fn parse_cmp_op(parser: &mut Parser) -> Result<Exp, ParseError> {
 
     if parser.next_is_one_of(&[Tk::Equal, Tk::NotEq, Tk::Lt, Tk::Lte, Tk::Gt, Tk::Gte]) {
         let op = get_binop(parser)?;
-        let right = parse_logical_op(parser)?;
+        let right = parse_add_sub(parser)?;
 
         let mut exp = Exp::binop(op, add_sub, right);
 
         while parser.next_is_one_of(&[Tk::Equal, Tk::NotEq, Tk::Lt, Tk::Lte, Tk::Gt, Tk::Gte]) {
             let op = get_binop(parser)?;
-            let right = parse_logical_op(parser)?;
+            let right = parse_add_sub(parser)?;
 
             exp = Exp::binop(op, exp, right);
         }
@@ -560,14 +554,12 @@ fn parse_unop(parser: &mut Parser) -> Result<Exp, ParseError> {
 
 /// postfix_op ::= base index*
 fn parse_postfix_op(parser: &mut Parser) -> Result<Exp, ParseError> {
-    // let base = parse_base(parser);
-    // TODO: add parse_index(parser);
-
     let base = parse_base(parser)?;
 
-    // if parser.next_is_one_of(&[Tk::OpenParen, Tk::OpenBracket, Tk::Dot]) {
-    //     // let index = parse_index(parser)?;
-    // }
+    // TODO: Change this to a while
+    if parser.next_is_one_of(&[Tk::OpenParen, Tk::OpenBracket, Tk::Dot]) {
+        return parse_index(parser, base)
+    }
 
     Ok(base)
 }
@@ -588,6 +580,7 @@ fn parse_base(parser: &mut Parser) -> Result<Exp, ParseError> {
             Ok(Exp::new_single(parse_type(parser)?))
         }
         Tk::OpenBracket => {
+            parser.next()?;
             let t = parse_type(parser)?;
             parser.expect(Tk::Semicolon)?;
             let amt = parse_exp(parser)?;
@@ -601,6 +594,31 @@ fn parse_base(parser: &mut Parser) -> Result<Exp, ParseError> {
             parser.expect(Tk::CloseParen)?;
 
             Ok(exp)
+        }
+        _ => Err(ParseError::UnexpectedToken(parser.get_idx().unwrap())),
+    }
+}
+
+fn parse_index(parser: &mut Parser, base: Exp) -> Result<Exp, ParseError> {
+    let token = parser.next()?;
+
+    match token {
+        Tk::OpenParen => {
+            let args = get_list_args(parser)?;
+            Ok(Exp::call(FunCall { callee: base, args }))
+        }
+        Tk::OpenBracket => {
+            let idx = parse_exp(parser)?;
+            parser.expect(Tk::CloseBracket)?;
+            Ok(Exp::array_access(base, idx))
+        }
+        Tk::Dot => {
+            if parser.eat(Tk::Star) {
+                Ok(Exp::deref(base))
+            } else {
+                let field = Identifier::try_new(parser.expect(Tk::Id)?)?;
+                Ok(Exp::field(base, field))
+            }
         }
         _ => Err(ParseError::UnexpectedToken(parser.get_idx().unwrap())),
     }
