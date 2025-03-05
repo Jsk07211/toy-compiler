@@ -234,19 +234,6 @@ fn parse_extern(parser: &mut Parser) -> Result<Decl, ParseError> {
 }
 
 fn parse_function(parser: &mut Parser) -> Result<Function, ParseError> {
-    // pub struct Function {
-    //     /// function name
-    //     pub name: Identifier,
-    //     /// parameters
-    //     prms: Vec<Decl>,
-    //     /// return type
-    //     pub rettyp: Type,
-    //     /// local variables
-    //     locals: Set<Decl>,
-    //     /// function body
-    //     pub stmts: Vec<Stmt>,
-    // }
-
     let name = Identifier::try_new(parser.expect(Tk::Id)?)?;
     let prms: Vec<Decl> = get_list_decl(parser, (Tk::OpenParen, Tk::CloseParen))?
         .into_iter()
@@ -365,12 +352,53 @@ fn parse_stmt(parser: &mut Parser) -> Result<Stmt, ParseError> {
         // set the value at Place to the value of Exp
         // Assign(Place, Exp)
         // Call(FunCall)
-        _ => todo!(),
+        _ => assign_call(parser)?,
     };
 
     parser.expect(Tk::Semicolon)?;
 
     Ok(stmt)
+}
+
+/// Determines if statement is an assignment or a call
+fn assign_call(parser: &mut Parser) -> Result<Stmt, ParseError> {
+    let exp = parse_exp(parser)?;
+
+    let stmt = if parser.eat(Tk::Equal) {
+        if let ExpI::Val(place) = *exp {
+            let value = parse_exp(parser)?;
+            Ok(Stmt::Assign(place, value))
+        } else {
+            Err(ParseError::InvalidAssignLhs(parser.get_idx().unwrap()))
+        }
+    } else {
+        // exp is callee
+        // get list of function params
+        parser.expect(Tk::OpenParen)?;
+
+        Ok(Stmt::Call(FunCall {
+            callee: exp,
+            args: get_list_args(parser)?,
+        }))
+    }?;
+
+    parser.expect(Tk::Semicolon)?;
+    Ok(stmt)
+}
+
+fn get_list_args(parser: &mut Parser) -> Result<Vec<Exp>, ParseError> {
+    let mut args = vec![];
+
+    if !parser.next_is(Tk::CloseParen) {
+        args.push(parse_exp(parser)?);
+
+        while parser.eat(Tk::Comma) {
+            args.push(parse_exp(parser)?);
+        }
+    }
+    parser.expect(Tk::CloseParen)?;
+
+    Ok(args)
 }
 
 fn parse_block(parser: &mut Parser) -> Result<Vec<Stmt>, ParseError> {
@@ -385,9 +413,8 @@ fn parse_block(parser: &mut Parser) -> Result<Vec<Stmt>, ParseError> {
     Ok(stmts)
 }
 
+/// exp ::= logical_op (`?` logical_op `:` logical_op)*
 fn parse_exp(parser: &mut Parser) -> Result<Exp, ParseError> {
-    // let first = &[Tk::Dash, Tk::Not, Tk::Id, Tk::Num, Tk::Nil, Tk::New, Tk::OpenParen, Tk::OpenBracket];
-    // THIS IS SO WRONG OMFG
     let logical_op = parse_logical_op(parser)?;
 
     if parser.eat(Tk::QuestionMark) {
@@ -395,16 +422,16 @@ fn parse_exp(parser: &mut Parser) -> Result<Exp, ParseError> {
         parser.expect(Tk::Colon)?;
         let ff = parse_logical_op(parser)?;
 
-        let mut select = Exp::select(logical_op, tt, ff);
+        let mut exp = Exp::select(logical_op, tt, ff);
 
         while parser.eat(Tk::QuestionMark) {
             let tt = parse_logical_op(parser)?;
             parser.expect(Tk::Colon)?;
             let ff = parse_logical_op(parser)?;
-            select = Exp::select(select, tt, ff);
+            exp = Exp::select(exp, tt, ff);
         }
 
-        return Ok(select)
+        return Ok(exp);
     }
 
     Ok(logical_op)
@@ -414,94 +441,147 @@ fn parse_exp(parser: &mut Parser) -> Result<Exp, ParseError> {
 fn parse_logical_op(parser: &mut Parser) -> Result<Exp, ParseError> {
     let cmp_op = parse_cmp_op(parser)?;
 
-
-    // Right recursive so I can use recursion
-
-    // TODO: See if I can recursively call parse_logical_op? Or if I have to somehow do a while loop
-    // check FIRST(foo) and FOLLOW(foo*)
-    // while next elemOf FIRST(foo) { consume foo; build AST }
-    // OR
-    // while next !elemOf FOLLOW(foo) { consume foo; build AST }
     if parser.next_is_one_of(&[Tk::And, Tk::Or]) {
         // Check that next token is definitely an op
+        // Right associative
         return Ok(Exp::binop(
             get_binop(parser)?,
             cmp_op,
-            parse_cmp_op(parser)?,
+            parse_logical_op(parser)?,
         ));
     }
 
     Ok(cmp_op)
 }
 
+/// cmp_op ::= add_sub ((`==`|`!=`|`<`|`<=`|`>`|`>=`) add_sub)*
 fn parse_cmp_op(parser: &mut Parser) -> Result<Exp, ParseError> {
     let add_sub = parse_add_sub(parser)?;
+    // TODO: See if I can recursively call parse_logical_op? Or if I have to somehow do a while loop
+    // check FIRST(foo) and FOLLOW(foo*)
+    // while next elemOf FIRST(foo) { consume foo; build AST }
+    // OR
+    // while next !elemOf FOLLOW(foo) { consume foo; build AST }
 
-    while parser.next_is_one_of(&[Tk::Equal, Tk::NotEq, Tk::Lt, Tk::Lte, Tk::Gt, Tk::Gte]) {
-        // Check that next token is definitely an op
-        let add_sub = Exp::binop(
-            get_binop(parser)?,
-            add_sub,
-            parse_add_sub(parser)?,
-        );
+    if parser.next_is_one_of(&[Tk::Equal, Tk::NotEq, Tk::Lt, Tk::Lte, Tk::Gt, Tk::Gte]) {
+        let op = get_binop(parser)?;
+        let right = parse_logical_op(parser)?;
 
-        // So i just create a temp (fold but a loop) and then shove it in there
-        // store result of prev iteration in next iteration
-        // I want it to contain the AST i built so far -- loop invariant (one assignment and one keyword)
+        let mut exp = Exp::binop(op, add_sub, right);
 
+        while parser.next_is_one_of(&[Tk::Equal, Tk::NotEq, Tk::Lt, Tk::Lte, Tk::Gt, Tk::Gte]) {
+            let op = get_binop(parser)?;
+            let right = parse_logical_op(parser)?;
+
+            exp = Exp::binop(op, exp, right);
+        }
+
+        return Ok(exp);
     }
 
     Ok(add_sub)
 }
 
+/// add_sub ::= div_mul ((`+`|`-`) div_mul)*
 fn parse_add_sub(parser: &mut Parser) -> Result<Exp, ParseError> {
     let div_mul = parse_div_mul(parser)?;
 
     if parser.next_is_one_of(&[Tk::Plus, Tk::Dash]) {
-        // Check that next token is definitely an op
-        return Ok(Exp::binop(
-            get_binop(parser)?,
-            div_mul,
-            parse_div_mul(parser)?,
-        ));
+        let op = get_binop(parser)?;
+        let right = parse_div_mul(parser)?;
+
+        let mut exp = Exp::binop(op, div_mul, right);
+
+        while parser.next_is_one_of(&[Tk::Plus, Tk::Dash]) {
+            let op = get_binop(parser)?;
+            let right = parse_div_mul(parser)?;
+
+            exp = Exp::binop(op, exp, right);
+        }
+
+        return Ok(exp);
     }
 
     Ok(div_mul)
 }
 
+/// div_mul ::= unop ((`*`|`/`) unop)*
 fn parse_div_mul(parser: &mut Parser) -> Result<Exp, ParseError> {
-    let unop = parse_unop(parser);
+    let unop = parse_unop(parser)?;
 
-    if parser.next_is_one_of(&[Tk::Plus, Tk::Dash]) {
-        // Check that next token is definitely an op
-        return Ok(Exp::binop(get_binop(parser)?, unop?, parse_unop(parser)?));
+    if parser.next_is_one_of(&[Tk::Star, Tk::Slash]) {
+        let op = get_binop(parser)?;
+        let right = parse_unop(parser)?;
+
+        let mut exp = Exp::binop(op, unop, right);
+
+        while parser.next_is_one_of(&[Tk::Star, Tk::Slash]) {
+            let op = get_binop(parser)?;
+            let right = parse_unop(parser)?;
+
+            exp = Exp::binop(op, exp, right);
+        }
+
+        return Ok(exp);
     }
 
-    unop
+    Ok(unop)
 }
 
+/// unop ::= ((`-`|`not`))* postfix_op
 fn parse_unop(parser: &mut Parser) -> Result<Exp, ParseError> {
     if parser.next_is_one_of(&[Tk::Dash, Tk::Not]) {
         // Definitely not handling the kleene star correctly
-        return Ok(Exp::unop(get_unop(parser)?, parse_postfix_op(parser)?));
+        return Ok(Exp::unop(get_unop(parser)?, parse_unop(parser)?));
     }
 
     parse_postfix_op(parser)
 }
 
+/// postfix_op ::= base index*
 fn parse_postfix_op(parser: &mut Parser) -> Result<Exp, ParseError> {
     // let base = parse_base(parser);
     // TODO: add parse_index(parser);
 
-    parse_base(parser)
+    let base = parse_base(parser)?;
+
+    // if parser.next_is_one_of(&[Tk::OpenParen, Tk::OpenBracket, Tk::Dot]) {
+    //     // let index = parse_index(parser)?;
+    // }
+
+    Ok(base)
 }
 
+/// base ::= id | num | `nil` | `new` type | `[` type `;` exp `]` | `(` exp `)`
 fn parse_base(parser: &mut Parser) -> Result<Exp, ParseError> {
     let token = parser.peek()?;
 
     match token {
         Tk::Id => Ok(Exp::id_str(parser.expect(token)?)?),
         Tk::Num => Ok(Exp::num_int(parser.expect(token)?.parse::<i64>().unwrap())?),
+        Tk::Nil => {
+            parser.next()?;
+            Ok(Exp::nil())
+        }
+        Tk::New => {
+            parser.next()?;
+            Ok(Exp::new_single(parse_type(parser)?))
+        }
+        Tk::OpenBracket => {
+            let t = parse_type(parser)?;
+            parser.expect(Tk::Semicolon)?;
+            let amt = parse_exp(parser)?;
+            parser.expect(Tk::CloseBracket)?;
+
+            Ok(Exp::new_array(t, amt))
+        }
+        Tk::OpenParen => {
+            parser.next()?;
+            let exp = parse_exp(parser)?;
+            parser.expect(Tk::CloseParen)?;
+
+            Ok(exp)
+        }
         _ => Err(ParseError::UnexpectedToken(parser.get_idx().unwrap())),
     }
 }

@@ -527,4 +527,20 @@ fn simple_fn() {
           }
     "#]],
     );
+  //   check_parser_output(
+  //     "fn foo() -> int {x = y;}",
+  //     expect![[r#"
+  //     fn foo() -> int {
+  //       x = y;
+  //     }
+  // "#]],
+  // );
+  check_parser_output(
+    "fn foo() -> int { me();}",
+    expect![[r#"
+    fn foo() -> int {
+      me();
+    }
+"#]],
+);
 }
