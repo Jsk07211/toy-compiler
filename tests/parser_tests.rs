@@ -41,6 +41,7 @@ fn death_extra_tokens() {
 fn struct_death_test() {
     assert_parse_error!("struct foo { x: int, }");
     assert_parse_error!("struct { x: int }");
+    assert_parse_error!("struct foo");
 }
 
 #[test]
