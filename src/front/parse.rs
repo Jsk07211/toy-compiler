@@ -334,28 +334,45 @@ fn get_list_types(parser: &mut Parser) -> Result<Vec<Type>, ParseError> {
 
 fn parse_stmt(parser: &mut Parser) -> Result<Stmt, ParseError> {
     // TODO: Fix this; auto consumes but we want to keep exp for assign and func call
-    let token = parser.next()?;
+    let token = parser.peek()?;
 
     // Ref ast.rs to see stmt retvals
     let stmt = match token {
         // TODO: Figure out when to call next to consume the token
-        Tk::If => Stmt::If {
-            guard: parse_exp(parser)?,
-            tt: parse_block(parser)?,
-            ff: parse_block(parser)?,
+        Tk::If => {
+            parser.next()?;
+            Stmt::If {
+                guard: parse_exp(parser)?,
+                tt: parse_block(parser)?,
+                ff: parse_block(parser)?,
+            }
         },
-        Tk::While => Stmt::While(parse_exp(parser)?, parse_block(parser)?),
-        Tk::Break => Stmt::Break,
-        Tk::Continue => Stmt::Continue,
-        Tk::Return => Stmt::Return(parse_exp(parser)?),
+        Tk::While => {
+            parser.next()?;
+            Stmt::While(parse_exp(parser)?, parse_block(parser)?)
+        },
+        Tk::Break => {
+            parser.next()?;
+            parser.expect(Tk::Semicolon)?;
+            Stmt::Break
+        },
+        Tk::Continue => {
+            parser.next()?;
+            parser.expect(Tk::Semicolon)?;
+            Stmt::Continue
+        },
+        Tk::Return => {
+            parser.next()?;
+            let ret = parse_exp(parser)?;
+            parser.expect(Tk::Semicolon)?;
+            Stmt::Return(ret)
+        },
         // TODO: Figure out how to parse expr I guess? These would be assignment statements
         // set the value at Place to the value of Exp
         // Assign(Place, Exp)
         // Call(FunCall)
         _ => assign_call(parser)?,
     };
-
-    parser.expect(Tk::Semicolon)?;
 
     Ok(stmt)
 }
