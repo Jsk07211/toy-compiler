@@ -246,19 +246,17 @@ fn parse_function(parser: &mut Parser) -> Result<Function, ParseError> {
 
     parser.expect(Tk::OpenBrace)?;
 
-    if !parser.next_is(Tk::CloseBrace) {
-        while !parser.eat(Tk::CloseBrace) {
-            if parser.eat(Tk::Let) {
-                while !parser.eat(Tk::Semicolon) {
-                    locals.insert(parse_decl(parser)?);
+    while !parser.eat(Tk::CloseBrace) {
+        if parser.eat(Tk::Let) {
+            while !parser.eat(Tk::Semicolon) {
+                locals.insert(parse_decl(parser)?);
 
-                    while parser.eat(Tk::Comma) {
-                        locals.insert(parse_decl(parser)?);
-                    }
+                while parser.eat(Tk::Comma) {
+                    locals.insert(parse_decl(parser)?);
                 }
-            } else {
-                stmts.push(parse_stmt(parser)?);
             }
+        } else {
+            stmts.push(parse_stmt(parser)?);
         }
     }
 
@@ -343,14 +341,17 @@ fn parse_stmt(parser: &mut Parser) -> Result<Stmt, ParseError> {
 
     // Ref ast.rs to see stmt retvals
     let stmt = match token {
-        // TODO: Figure out when to call next to consume the token
         Tk::If => {
             parser.next()?;
-            Stmt::If {
-                guard: parse_exp(parser)?,
-                tt: parse_block(parser)?,
-                ff: parse_block(parser)?,
+            let guard = parse_exp(parser)?;
+            let tt = parse_block(parser)?;
+            let mut ff = vec![];
+
+            if parser.next_is(Tk::Else) {
+                ff = parse_block(parser)?;
             }
+
+            Stmt::If { guard, tt, ff }
         }
         Tk::While => {
             parser.next()?;

@@ -520,20 +520,32 @@ fn expr_death_test() {
 #[test]
 fn simple_fn() {
     check_parser_output(
-        "fn foo() -> int {let x: int, y: &int;}",
+        "fn foo() -> int {if x {}}",
         expect![[r#"
       fn foo() -> int {
-        let x: int, y: &int;
-
+        if x {
+        }
       }
   "#]],
     );
     // check_parser_output(
-    //     "fn foo() -> int {let x: int, y: &int; let; let x: int, z: &int;}",
+    //     "fn foo() -> int {if x {} else {}}",
     //     expect![[r#"
     //     fn foo() -> int {
-    //       let x: int, y: &int, z: &int;
-
+    //       if x {
+    //       }
+    //     }
+    // "#]],
+    // );
+    // check_parser_output(
+    //     "fn foo() -> int {if x {break;} else {continue;}}",
+    //     expect![[r#"
+    //     fn foo() -> int {
+    //       if x {
+    //         break;
+    //       } else {
+    //         continue;
+    //       }
     //     }
     // "#]],
     // );
