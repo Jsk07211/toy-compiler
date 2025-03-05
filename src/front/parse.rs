@@ -24,10 +24,6 @@ pub fn parse(stream: &LexedString) -> Result<Program<Unvalidated>, String> {
 
 /// possible parsing errors.
 #[derive(thiserror::Error, Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
-#[allow(
-    dead_code,
-    reason = "Remove this when you add parser code that emits all the cases"
-)]
 enum ParseError {
     #[error("empty token stream, nothing to parse")]
     EmptyTokenStream,
@@ -90,7 +86,6 @@ fn explain_err(stream: &LexedString, err: ParseError) -> String {
 #[derive(Clone, Debug)]
 struct Parser<'a>(std::iter::Peekable<std::iter::Enumerate<LexIter<'a>>>);
 
-#[allow(dead_code)]
 impl<'a> Parser<'a> {
     fn new(stream: &'a LexedString) -> Result<Self, ParseError> {
         if stream.is_empty() {
@@ -102,11 +97,11 @@ impl<'a> Parser<'a> {
         }
     }
 
-    /// Gets kind of next token and advances the iterator
-    fn next(&mut self) -> Result<Tk, ParseError> {
-        let tk = self.peek()?;
-        self.0.next();
-        Ok(tk)
+    /// Gets position, kind and lexeme of next token and advances the iterator
+    fn next(&mut self) -> Result<(usize, Tk, &str), ParseError> {
+        self.peek()?;
+        let (pos, (kind, lx)) = self.0.next().unwrap();
+        Ok((pos, kind, lx))
     }
 
     /// if the next token is `tk` advances the iterator and returns true,
@@ -126,11 +121,11 @@ impl<'a> Parser<'a> {
     fn expect(&mut self, tk: Tk) -> Result<&str, ParseError> {
         if self.next_is(tk) {
             let Some((_, (_, lx))) = self.0.next() else {
-                return Err(ParseError::EmptyTokenStream);
+                return Err(ParseError::UnexpectedEndOfTokenStream);
             };
             Ok(lx)
         } else if self.is_empty() {
-            Err(ParseError::EmptyTokenStream)
+            Err(ParseError::UnexpectedEndOfTokenStream)
         } else {
             Err(ParseError::UnexpectedToken(self.get_idx().unwrap()))
         }
@@ -332,45 +327,40 @@ fn get_list_types(parser: &mut Parser) -> Result<Vec<Type>, ParseError> {
 }
 
 fn parse_stmt(parser: &mut Parser) -> Result<Stmt, ParseError> {
-    let token = parser.peek()?;
+    if let Ok(token) =
+        parser.expect_one_of(&[Tk::If, Tk::While, Tk::Break, Tk::Continue, Tk::Return])
+    {
+        match token.0 {
+            Tk::If => {
+                let guard = parse_exp(parser)?;
+                let tt = parse_block(parser)?;
+                let mut ff = vec![];
 
-    let stmt = match token {
-        Tk::If => {
-            parser.next()?;
-            let guard = parse_exp(parser)?;
-            let tt = parse_block(parser)?;
-            let mut ff = vec![];
+                if parser.eat(Tk::Else) {
+                    ff = parse_block(parser)?;
+                }
 
-            if parser.eat(Tk::Else) {
-                ff = parse_block(parser)?;
+                Ok(Stmt::If { guard, tt, ff })
             }
-
-            Stmt::If { guard, tt, ff }
+            Tk::While => Ok(Stmt::While(parse_exp(parser)?, parse_block(parser)?)),
+            Tk::Break => {
+                parser.expect(Tk::Semicolon)?;
+                Ok(Stmt::Break)
+            }
+            Tk::Continue => {
+                parser.expect(Tk::Semicolon)?;
+                Ok(Stmt::Continue)
+            }
+            Tk::Return => {
+                let ret = parse_exp(parser)?;
+                parser.expect(Tk::Semicolon)?;
+                Ok(Stmt::Return(ret))
+            }
+            _ => Err(ParseError::UnexpectedToken(parser.get_idx().unwrap())),
         }
-        Tk::While => {
-            parser.next()?;
-            Stmt::While(parse_exp(parser)?, parse_block(parser)?)
-        }
-        Tk::Break => {
-            parser.next()?;
-            parser.expect(Tk::Semicolon)?;
-            Stmt::Break
-        }
-        Tk::Continue => {
-            parser.next()?;
-            parser.expect(Tk::Semicolon)?;
-            Stmt::Continue
-        }
-        Tk::Return => {
-            parser.next()?;
-            let ret = parse_exp(parser)?;
-            parser.expect(Tk::Semicolon)?;
-            Stmt::Return(ret)
-        }
-        _ => assign_call(parser)?,
-    };
-
-    Ok(stmt)
+    } else {
+        Ok(assign_call(parser)?)
+    }
 }
 
 /// Determines if statement is an assignment or a call
@@ -512,54 +502,53 @@ fn parse_postfix_op(parser: &mut Parser) -> Result<Exp, ParseError> {
 
 /// base ::= id | num | `nil` | `new` type | `[` type `;` exp `]` | `(` exp `)`
 fn parse_base(parser: &mut Parser) -> Result<Exp, ParseError> {
-    // Throws mutable borrow error otherwise
-    let token = parser.expect_one_of(&[
+    if parser.next_is_one_of(&[
         Tk::Id,
         Tk::Num,
         Tk::Nil,
         Tk::New,
         Tk::OpenBracket,
         Tk::OpenParen,
-    ])?;
+    ]) {
+        let token = parser.next()?;
+        match token.1 {
+            Tk::Id => Ok(Exp::id_str(token.2)?),
+            Tk::Num => {
+                let n = token.2.parse::<i64>();
 
-    match token.0 {
-        Tk::Id => Ok(Exp::id_str(token.1)?),
-        Tk::Num => {
-            let n = token.1.parse::<i64>();
-
-            if n.is_err() {
-                Err(ParseError::InvalidI64(
-                    parser.get_idx().unwrap(),
-                    token.1.to_string(),
-                ))
-            } else {
-                Ok(Exp::num_int(n.unwrap())?)
+                if n.is_err() {
+                    Err(ParseError::InvalidI64(token.0, token.2.to_string()))
+                } else {
+                    Ok(Exp::num_int(n.unwrap())?)
+                }
             }
-        }
-        Tk::Nil => Ok(Exp::nil()),
-        Tk::New => Ok(Exp::new_single(parse_type(parser)?)),
-        Tk::OpenBracket => {
-            let t = parse_type(parser)?;
-            parser.expect(Tk::Semicolon)?;
-            let amt = parse_exp(parser)?;
-            parser.expect(Tk::CloseBracket)?;
+            Tk::Nil => Ok(Exp::nil()),
+            Tk::New => Ok(Exp::new_single(parse_type(parser)?)),
+            Tk::OpenBracket => {
+                let t = parse_type(parser)?;
+                parser.expect(Tk::Semicolon)?;
+                let amt = parse_exp(parser)?;
+                parser.expect(Tk::CloseBracket)?;
 
-            Ok(Exp::new_array(t, amt))
-        }
-        Tk::OpenParen => {
-            let exp = parse_exp(parser)?;
-            parser.expect(Tk::CloseParen)?;
+                Ok(Exp::new_array(t, amt))
+            }
+            Tk::OpenParen => {
+                let exp = parse_exp(parser)?;
+                parser.expect(Tk::CloseParen)?;
 
-            Ok(exp)
+                Ok(exp)
+            }
+            _ => Err(ParseError::UnexpectedToken(token.0)),
         }
-        _ => Err(ParseError::UnexpectedToken(pos)),
+    } else {
+        Err(ParseError::UnexpectedToken(parser.get_idx().unwrap()))
     }
 }
 
 fn parse_index(parser: &mut Parser, base: Exp) -> Result<Exp, ParseError> {
     let token = parser.next()?;
 
-    match token {
+    match token.1 {
         Tk::OpenParen => {
             let args = get_list_args(parser)?;
             Ok(Exp::call(FunCall { callee: base, args }))
@@ -577,14 +566,14 @@ fn parse_index(parser: &mut Parser, base: Exp) -> Result<Exp, ParseError> {
                 Ok(Exp::field(base, field))
             }
         }
-        _ => Err(ParseError::UnexpectedToken(parser.get_idx().unwrap())),
+        _ => Err(ParseError::UnexpectedToken(token.0)),
     }
 }
 
 fn get_binop(parser: &mut Parser) -> Result<BinaryOp, ParseError> {
     let token = parser.next()?;
 
-    match token {
+    match token.1 {
         Tk::And => Ok(BinaryOp::And),
         Tk::Or => Ok(BinaryOp::Or),
         Tk::Plus => Ok(BinaryOp::Add),
@@ -597,16 +586,16 @@ fn get_binop(parser: &mut Parser) -> Result<BinaryOp, ParseError> {
         Tk::Lte => Ok(BinaryOp::Lte),
         Tk::Gt => Ok(BinaryOp::Gt),
         Tk::Gte => Ok(BinaryOp::Gte),
-        _ => Err(ParseError::UnexpectedToken(parser.get_idx().unwrap())),
+        _ => Err(ParseError::UnexpectedToken(token.0)),
     }
 }
 
 fn get_unop(parser: &mut Parser) -> Result<UnaryOp, ParseError> {
     let token = parser.next()?;
 
-    match token {
+    match token.1 {
         Tk::Dash => Ok(UnaryOp::Neg),
         Tk::Not => Ok(UnaryOp::Not),
-        _ => Err(ParseError::UnexpectedToken(parser.get_idx().unwrap())),
+        _ => Err(ParseError::UnexpectedToken(token.0)),
     }
 }
