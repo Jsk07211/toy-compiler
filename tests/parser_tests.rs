@@ -543,4 +543,13 @@ fn simple_fn() {
     }
 "#]],
 );
+check_parser_output(
+  "fn foo() -> int {while x {}}",
+  expect![[r#"
+  fn foo() -> int {
+    while x {
+    }
+  }
+"#]],
+);
 }

@@ -422,7 +422,7 @@ fn parse_block(parser: &mut Parser) -> Result<Vec<Stmt>, ParseError> {
     let mut stmts = vec![];
 
     parser.expect(Tk::OpenBrace)?; // Immediately fails if it does not start with {
-    while parser.eat(Tk::CloseBrace) {
+    while !parser.eat(Tk::CloseBrace) {
         // Read until I hit a }; Eat consumes if able (Will only consume RBrace)
         stmts.push(parse_stmt(parser)?);
     }
