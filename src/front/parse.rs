@@ -365,7 +365,7 @@ fn parse_stmt(parser: &mut Parser) -> Result<Stmt, ParseError> {
         // set the value at Place to the value of Exp
         // Assign(Place, Exp)
         // Call(FunCall)
-        _ => Stmt::Return(parse_exp(parser)?),
+        _ => todo!(),
     };
 
     parser.expect(Tk::Semicolon)?;
@@ -388,64 +388,85 @@ fn parse_block(parser: &mut Parser) -> Result<Vec<Stmt>, ParseError> {
 fn parse_exp(parser: &mut Parser) -> Result<Exp, ParseError> {
     // let first = &[Tk::Dash, Tk::Not, Tk::Id, Tk::Num, Tk::Nil, Tk::New, Tk::OpenParen, Tk::OpenBracket];
     // THIS IS SO WRONG OMFG
-    let logical_op = parse_logical_op(parser);
+    let logical_op = parse_logical_op(parser)?;
 
     if parser.eat(Tk::QuestionMark) {
-        // Ternary statement
-        return Ok(Exp::select(
-            logical_op?,
-            parse_exp(parser)?,
-            parse_exp(parser)?,
-        ));
+        let tt = parse_logical_op(parser)?;
+        parser.expect(Tk::Colon)?;
+        let ff = parse_logical_op(parser)?;
+
+        let mut select = Exp::select(logical_op, tt, ff);
+
+        while parser.eat(Tk::QuestionMark) {
+            let tt = parse_logical_op(parser)?;
+            parser.expect(Tk::Colon)?;
+            let ff = parse_logical_op(parser)?;
+            select = Exp::select(select, tt, ff);
+        }
+
+        return Ok(select)
     }
 
-    logical_op
+    Ok(logical_op)
 }
 
+/// logical_op ::= cmp_op ((`and`|`or`) cmp_op)*
 fn parse_logical_op(parser: &mut Parser) -> Result<Exp, ParseError> {
-    let cmp_op = parse_cmp_op(parser);
+    let cmp_op = parse_cmp_op(parser)?;
+
+
+    // Right recursive so I can use recursion
 
     // TODO: See if I can recursively call parse_logical_op? Or if I have to somehow do a while loop
+    // check FIRST(foo) and FOLLOW(foo*)
+    // while next elemOf FIRST(foo) { consume foo; build AST }
+    // OR
+    // while next !elemOf FOLLOW(foo) { consume foo; build AST }
     if parser.next_is_one_of(&[Tk::And, Tk::Or]) {
         // Check that next token is definitely an op
         return Ok(Exp::binop(
             get_binop(parser)?,
-            cmp_op?,
+            cmp_op,
             parse_cmp_op(parser)?,
         ));
     }
 
-    cmp_op
+    Ok(cmp_op)
 }
 
 fn parse_cmp_op(parser: &mut Parser) -> Result<Exp, ParseError> {
-    let add_sub = parse_add_sub(parser);
+    let add_sub = parse_add_sub(parser)?;
 
-    if parser.next_is_one_of(&[Tk::Equal, Tk::NotEq, Tk::Lt, Tk::Lte, Tk::Gt, Tk::Gte]) {
+    while parser.next_is_one_of(&[Tk::Equal, Tk::NotEq, Tk::Lt, Tk::Lte, Tk::Gt, Tk::Gte]) {
         // Check that next token is definitely an op
-        return Ok(Exp::binop(
+        let add_sub = Exp::binop(
             get_binop(parser)?,
-            add_sub?,
+            add_sub,
             parse_add_sub(parser)?,
-        ));
+        );
+
+        // So i just create a temp (fold but a loop) and then shove it in there
+        // store result of prev iteration in next iteration
+        // I want it to contain the AST i built so far -- loop invariant (one assignment and one keyword)
+
     }
 
-    add_sub
+    Ok(add_sub)
 }
 
 fn parse_add_sub(parser: &mut Parser) -> Result<Exp, ParseError> {
-    let div_mul = parse_div_mul(parser);
+    let div_mul = parse_div_mul(parser)?;
 
     if parser.next_is_one_of(&[Tk::Plus, Tk::Dash]) {
         // Check that next token is definitely an op
         return Ok(Exp::binop(
             get_binop(parser)?,
-            div_mul?,
+            div_mul,
             parse_div_mul(parser)?,
         ));
     }
 
-    div_mul
+    Ok(div_mul)
 }
 
 fn parse_div_mul(parser: &mut Parser) -> Result<Exp, ParseError> {
@@ -484,7 +505,7 @@ fn parse_base(parser: &mut Parser) -> Result<Exp, ParseError> {
         _ => Err(ParseError::UnexpectedToken(parser.get_idx().unwrap())),
     }
 }
-#[allow(dead_code)]
+
 fn get_binop(parser: &mut Parser) -> Result<BinaryOp, ParseError> {
     let token = parser.next()?;
 

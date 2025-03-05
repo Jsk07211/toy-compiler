@@ -523,7 +523,7 @@ fn simple_fn() {
         "fn foo() -> int { return 5;}",
         expect![[r#"
           fn foo() -> int {
-          return 5;
+            return 5;
           }
     "#]],
     );
