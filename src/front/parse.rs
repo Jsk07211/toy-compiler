@@ -277,10 +277,11 @@ fn get_list_decl(parser: &mut Parser, delims: (Tk, Tk)) -> Result<BTreeSet<Decl>
 
     parser.expect(delims.0)?; // Immediately fails if it does not start with correct delimiter
 
-    while !parser.eat(delims.1) {
+    if !parser.eat(delims.1) {
         decls.insert(parse_decl(parser)?);
 
-        while parser.eat(Tk::Comma) {
+        while !parser.eat(delims.1) {
+            parser.expect(Tk::Comma)?;
             decls.insert(parse_decl(parser)?);
         }
     }
@@ -322,10 +323,11 @@ fn get_fn_type(parser: &mut Parser) -> Result<Type, ParseError> {
 fn get_list_types(parser: &mut Parser) -> Result<Vec<Type>, ParseError> {
     let mut types = vec![];
 
-    while !parser.eat(Tk::CloseParen) {
+    if !parser.eat(Tk::CloseParen) {
         types.push(parse_type(parser)?);
 
-        while parser.eat(Tk::Comma) {
+        while !parser.eat(Tk::CloseParen) {
+            parser.expect(Tk::Comma)?;
             types.push(parse_type(parser)?);
         }
     }
@@ -400,10 +402,11 @@ fn assign_call(parser: &mut Parser) -> Result<Stmt, ParseError> {
 fn get_list_args(parser: &mut Parser) -> Result<Vec<Exp>, ParseError> {
     let mut args = vec![];
 
-    while !parser.eat(Tk::CloseParen) {
+    if !parser.eat(Tk::CloseParen) {
         args.push(parse_exp(parser)?);
 
-        while parser.eat(Tk::Comma) {
+        while !parser.eat(Tk::CloseParen) {
+            parser.expect(Tk::Comma)?;
             args.push(parse_exp(parser)?);
         }
     }

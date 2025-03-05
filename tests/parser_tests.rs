@@ -45,7 +45,7 @@ fn struct_death_test() {
     assert_parse_error!("struct foo { x:int");
     assert_parse_error!("struct foo { x int, y: ");
     assert_parse_error!("struct foo { x:!");
-    assert_parse_error!("struct foo {x:int} abc");
+    assert_parse_error!("struct foo {x:int y:int }");
 }
 
 #[test]
@@ -193,13 +193,13 @@ fn typ_test() {
 
 #[test]
 fn decl_test() {
-    // check_parser_output(
-    //     "fn foo() -> int {let;}",
-    //     expect![[r#"
-    //     fn foo() -> int {
-    //     }
-    // "#]],
-    // );
+    check_parser_output(
+        "fn foo() -> int {let;}",
+        expect![[r#"
+        fn foo() -> int {
+        }
+    "#]],
+    );
     check_parser_output(
         "fn foo() -> int {let x: int;}",
         expect![[r#"
@@ -209,24 +209,24 @@ fn decl_test() {
         }
     "#]],
     );
-    // check_parser_output(
-    //     "fn foo() -> int {let x: int, y: &int;}",
-    //     expect![[r#"
-    //     fn foo() -> int {
-    //       let x: int, y: &int;
+    check_parser_output(
+        "fn foo() -> int {let x: int, y: &int;}",
+        expect![[r#"
+        fn foo() -> int {
+          let x: int, y: &int;
 
-    //     }
-    // "#]],
-    // );
-    // check_parser_output(
-    //     "fn foo() -> int {let x: int, y: &int; let; let x: int, z: &int;}",
-    //     expect![[r#"
-    //     fn foo() -> int {
-    //       let x: int, y: &int, z: &int;
+        }
+    "#]],
+    );
+    check_parser_output(
+        "fn foo() -> int {let x: int, y: &int; let; let x: int, z: &int;}",
+        expect![[r#"
+        fn foo() -> int {
+          let x: int, y: &int, z: &int;
 
-    //     }
-    // "#]],
-    // );
+        }
+    "#]],
+    );
 }
 
 #[test]
@@ -383,7 +383,7 @@ fn stmt_death_test() {
     assert_parse_error!("fn foo() -> int {if x {} else x = y;}");
     assert_parse_error!("fn foo() -> int {while x < 10 x = y;}");
     assert_parse_error!("fn foo() -> int { let a: &&&int b:&int, c: int; }");
-    // assert_parse_error!("fn main ( ) -> int { let Aa_1 : int , F_2 : & int , LViw1_3 : [ & int ] , NrT_0 : [ [ [ [ & int ] ] ] ] , OBLhR_5 : int , SLE_7 : & [ [ & int ] ] , Z2xy2_4 : int , iEc8vcIb_6 : [ int ] , l6T_8 : & & & int , nkfK_9 : [ [ & & int ] ] , qPcUShN_10 : & & & int vCsNp_11 : & int ; NrT_0 = [ [ [ [ & int ] ] ] ; 91 ] ; F_2 = new int ; LViw1_3 = [ & int ; 119 ] ; iEc8vcIb_6 = [ int ; 43 ] ; SLE_7 = new [ [ & int ] ] ; l6T_8 = new & & int ; nkfK_9 = [ [ & & int ] ; 87 ] ; qPcUShN_10 = new & & int ; vCsNp_11 = new int ; ( new & int ) . * = nil ; NrT_0 [ Aa_1 ] [ not Aa_1 ] [ F_2 . * - Aa_1 ] = LViw1_3 ; Z2xy2_4 = ( OBLhR_5 - 78 ? iEc8vcIb_6 : [ int ; OBLhR_5 ] ) [ not ( Z2xy2_4 ? OBLhR_5 : OBLhR_5 ) ] ; ( new & [ int ] ) . * = new [ int ] ; ( [ & [ & int ] ; 127 ] [ Z2xy2_4 ? OBLhR_5 : 93 ] ) . * = SLE_7 . * [ 107 ] ; l6T_8 . * = ( OBLhR_5 ? F_2 : F_2 ) . * ? nkfK_9 [ OBLhR_5 ] [ iEc8vcIb_6 [ Z2xy2_4 ] ] : new & int ; qPcUShN_10 . * . * . * = OBLhR_5 ; return iEc8vcIb_6 [ vCsNp_11 . * ] ? iEc8vcIb_6 [ 50 ] + ( OBLhR_5 ? OBLhR_5 : Aa_1 ) : ( new int ) . * ; }");
+    assert_parse_error!("fn foo() -> int { a = b + c d; }");
 }
 
 #[test]
