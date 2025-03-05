@@ -248,10 +248,11 @@ fn parse_function(parser: &mut Parser) -> Result<Function, ParseError> {
 
     while !parser.eat(Tk::CloseBrace) {
         if parser.eat(Tk::Let) {
-            while !parser.eat(Tk::Semicolon) {
+            if !parser.eat(Tk::Semicolon) {
                 locals.insert(parse_decl(parser)?);
 
-                while parser.eat(Tk::Comma) {
+                while !parser.eat(Tk::Semicolon) {
+                    parser.expect(Tk::Comma)?;
                     locals.insert(parse_decl(parser)?);
                 }
             }
