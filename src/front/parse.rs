@@ -126,7 +126,7 @@ impl<'a> Parser<'a> {
     fn expect(&mut self, tk: Tk) -> Result<&str, ParseError> {
         if self.next_is(tk) {
             let Some((_, (_, lx))) = self.0.next() else {
-                return Err(ParseError::EmptyTokenStream)
+                return Err(ParseError::EmptyTokenStream);
             };
             Ok(lx)
         } else if self.is_empty() {
