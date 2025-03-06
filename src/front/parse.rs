@@ -377,9 +377,9 @@ fn assign_call(parser: &mut Parser) -> Result<Stmt, ParseError> {
         }
     }
 
-    if let ExpI::Call(fun) = (*exp).clone() {
+    if let ExpI::Call(fun) = &*exp {
         parser.expect(Tk::Semicolon)?;
-        Ok(Stmt::Call(fun))
+        Ok(Stmt::Call(fun.clone()))
     } else {
         Err(ParseError::InvalidStandaloneExp(parser.get_idx().unwrap()))
     }
