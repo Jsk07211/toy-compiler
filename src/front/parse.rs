@@ -97,11 +97,13 @@ impl<'a> Parser<'a> {
         }
     }
 
-    /// Gets position, kind and lexeme of next token and advances the iterator
+    /// Gets (position, kind, lexeme) of next token and advances the iterator
     fn next(&mut self) -> Result<(usize, Tk, &str), ParseError> {
-        self.peek()?;
-        let (pos, (kind, lx)) = self.0.next().unwrap();
-        Ok((pos, kind, lx))
+        if let Some((pos, (kind, lx))) = self.0.next() {
+            Ok((pos, kind, lx))
+        } else {
+            Err(ParseError::EmptyTokenStream)
+        }
     }
 
     /// if the next token is `tk` advances the iterator and returns true,
@@ -119,15 +121,14 @@ impl<'a> Parser<'a> {
     /// `tk`, advancing the iterator on an Ok result; `lx` is the lexeme
     /// associated with the expected token.
     fn expect(&mut self, tk: Tk) -> Result<&str, ParseError> {
-        if self.next_is(tk) {
-            let Some((_, (_, lx))) = self.0.next() else {
-                return Err(ParseError::UnexpectedEndOfTokenStream);
-            };
-            Ok(lx)
-        } else if self.is_empty() {
-            Err(ParseError::UnexpectedEndOfTokenStream)
+        if let Some((pos, (kind, lx))) = self.0.next() {
+            if kind == tk {
+                Ok(lx)
+            } else {
+                Err(ParseError::UnexpectedToken(pos))
+            }
         } else {
-            Err(ParseError::UnexpectedToken(self.get_idx().unwrap()))
+            Err(ParseError::UnexpectedEndOfTokenStream)
         }
     }
 
@@ -265,11 +266,9 @@ fn parse_function(parser: &mut Parser) -> Result<Function, ParseError> {
 fn parse_decl(parser: &mut Parser) -> Result<Decl, ParseError> {
     let name = Identifier::try_new(parser.expect(Tk::Id)?)?;
     parser.expect(Tk::Colon)?;
+    let typ = parse_type(parser)?;
 
-    Ok(Decl {
-        name,
-        typ: parse_type(parser)?,
-    })
+    Ok(Decl { name, typ })
 }
 
 /// type ::= `int` | id | `&` type | `[` type `]` | funtype
