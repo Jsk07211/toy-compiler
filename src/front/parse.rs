@@ -265,14 +265,11 @@ fn parse_function(parser: &mut Parser) -> Result<Function, ParseError> {
 fn parse_decl(parser: &mut Parser) -> Result<Decl, ParseError> {
     let name = Identifier::try_new(parser.expect(Tk::Id)?)?;
     parser.expect(Tk::Colon)?;
+    let typ = parse_type(parser)?;
 
-    Ok(Decl {
-        name,
-        typ: parse_type(parser)?,
-    })
+    Ok(Decl { name, typ })
 }
 
-// SECTION: Types
 fn parse_type(parser: &mut Parser) -> Result<Type, ParseError> {
     if parser.next_is(Tk::OpenParen) {
         return get_fn_type(parser);
@@ -304,7 +301,6 @@ fn get_fn_type(parser: &mut Parser) -> Result<Type, ParseError> {
     Ok(Type::fn_ty(prms, ret))
 }
 
-// SECTION: Statements
 fn parse_stmt(parser: &mut Parser) -> Result<Stmt, ParseError> {
     if let Ok(token) =
         parser.expect_one_of(&[Tk::If, Tk::While, Tk::Break, Tk::Continue, Tk::Return])
@@ -385,20 +381,19 @@ fn parse_exp(parser: &mut Parser) -> Result<Exp, ParseError> {
     while parser.eat(Tk::QuestionMark) {
         let tt = parse_logical_op(parser)?;
         parser.expect(Tk::Colon)?;
-
-        logical_op = Exp::select(logical_op, tt, parse_logical_op(parser)?);
+        let ff = parse_logical_op(parser)?;
+        logical_op = Exp::select(logical_op, tt, ff);
     }
 
     Ok(logical_op)
 }
 
 /// logical_op ::= cmp_op ((`and`|`or`) cmp_op)*
-///
-/// Logical operators are right associative
 fn parse_logical_op(parser: &mut Parser) -> Result<Exp, ParseError> {
     let mut cmp_op = parse_cmp_op(parser)?;
 
     if parser.next_is_one_of(&[Tk::And, Tk::Or]) {
+        // Right associative
         cmp_op = Exp::binop(get_binop(parser)?, cmp_op, parse_logical_op(parser)?);
     }
 
@@ -410,7 +405,10 @@ fn parse_cmp_op(parser: &mut Parser) -> Result<Exp, ParseError> {
     let mut add_sub = parse_add_sub(parser)?;
 
     while parser.next_is_one_of(&[Tk::Equal, Tk::NotEq, Tk::Lt, Tk::Lte, Tk::Gt, Tk::Gte]) {
-        add_sub = Exp::binop(get_binop(parser)?, add_sub, parse_add_sub(parser)?);
+        let op = get_binop(parser)?;
+        let right = parse_add_sub(parser)?;
+
+        add_sub = Exp::binop(op, add_sub, right);
     }
 
     Ok(add_sub)
@@ -421,7 +419,10 @@ fn parse_add_sub(parser: &mut Parser) -> Result<Exp, ParseError> {
     let mut div_mul = parse_div_mul(parser)?;
 
     while parser.next_is_one_of(&[Tk::Plus, Tk::Dash]) {
-        div_mul = Exp::binop(get_binop(parser)?, div_mul, parse_unop(parser)?);
+        let op = get_binop(parser)?;
+        let right = parse_div_mul(parser)?;
+
+        div_mul = Exp::binop(op, div_mul, right);
     }
 
     Ok(div_mul)
@@ -432,17 +433,19 @@ fn parse_div_mul(parser: &mut Parser) -> Result<Exp, ParseError> {
     let mut unop = parse_unop(parser)?;
 
     while parser.next_is_one_of(&[Tk::Star, Tk::Slash]) {
-        unop = Exp::binop(get_binop(parser)?, unop, parse_unop(parser)?);
+        let op = get_binop(parser)?;
+        let right = parse_unop(parser)?;
+
+        unop = Exp::binop(op, unop, right);
     }
 
     Ok(unop)
 }
 
 /// unop ::= ((`-`|`not`))* postfix_op
-///
-/// Unary operators are right associative
 fn parse_unop(parser: &mut Parser) -> Result<Exp, ParseError> {
     if parser.next_is_one_of(&[Tk::Dash, Tk::Not]) {
+        // Right associative
         return Ok(Exp::unop(get_unop(parser)?, parse_unop(parser)?));
     }
 

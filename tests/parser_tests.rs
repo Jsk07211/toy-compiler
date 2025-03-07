@@ -434,11 +434,35 @@ fn expr_test() {
     "#]],
     );
     check_parser_output(
+        "fn foo() -> int {x = y + z + a;}",
+        expect![[r#"
+      fn foo() -> int {
+        x = y + z + a;
+      }
+    "#]],
+    );
+    check_parser_output(
+        "fn foo() -> int {x = y / z * a;}",
+        expect![[r#"
+      fn foo() -> int {
+        x = y / z * a;
+      }
+    "#]],
+    );
+    check_parser_output(
         "fn foo() -> int {x = a and b;}",
         expect![[r#"
         fn foo() -> int {
           x = a and b;
         }
+    "#]],
+    );
+    check_parser_output(
+        "fn foo() -> int {x = a and b and c;}",
+        expect![[r#"
+      fn foo() -> int {
+        x = a and (b and c);
+      }
     "#]],
     );
     check_parser_output(
