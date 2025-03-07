@@ -381,8 +381,7 @@ fn parse_exp(parser: &mut Parser) -> Result<Exp, ParseError> {
     while parser.eat(Tk::QuestionMark) {
         let tt = parse_logical_op(parser)?;
         parser.expect(Tk::Colon)?;
-        let ff = parse_logical_op(parser)?;
-        logical_op = Exp::select(logical_op, tt, ff);
+        logical_op = Exp::select(logical_op, tt, parse_logical_op(parser)?);
     }
 
     Ok(logical_op)
@@ -405,10 +404,7 @@ fn parse_cmp_op(parser: &mut Parser) -> Result<Exp, ParseError> {
     let mut add_sub = parse_add_sub(parser)?;
 
     while parser.next_is_one_of(&[Tk::Equal, Tk::NotEq, Tk::Lt, Tk::Lte, Tk::Gt, Tk::Gte]) {
-        let op = get_binop(parser)?;
-        let right = parse_add_sub(parser)?;
-
-        add_sub = Exp::binop(op, add_sub, right);
+        add_sub = Exp::binop(get_binop(parser)?, add_sub, parse_add_sub(parser)?);
     }
 
     Ok(add_sub)
@@ -419,10 +415,7 @@ fn parse_add_sub(parser: &mut Parser) -> Result<Exp, ParseError> {
     let mut div_mul = parse_div_mul(parser)?;
 
     while parser.next_is_one_of(&[Tk::Plus, Tk::Dash]) {
-        let op = get_binop(parser)?;
-        let right = parse_div_mul(parser)?;
-
-        div_mul = Exp::binop(op, div_mul, right);
+        div_mul = Exp::binop(get_binop(parser)?, div_mul, parse_div_mul(parser)?);
     }
 
     Ok(div_mul)
@@ -433,10 +426,7 @@ fn parse_div_mul(parser: &mut Parser) -> Result<Exp, ParseError> {
     let mut unop = parse_unop(parser)?;
 
     while parser.next_is_one_of(&[Tk::Star, Tk::Slash]) {
-        let op = get_binop(parser)?;
-        let right = parse_unop(parser)?;
-
-        unop = Exp::binop(op, unop, right);
+        unop = Exp::binop(get_binop(parser)?, unop, parse_unop(parser)?);
     }
 
     Ok(unop)
@@ -506,6 +496,7 @@ fn parse_base(parser: &mut Parser) -> Result<Exp, ParseError> {
     }
 }
 
+/// index ::= `(` LIST (exp) `)` | `[` exp `]` | `.` (id | `*`)
 fn parse_index(parser: &mut Parser, base: Exp) -> Result<Exp, ParseError> {
     let token = parser.next()?;
 
