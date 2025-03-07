@@ -515,28 +515,10 @@ fn expr_death_test() {
 
 #[test]
 fn simple_fn() {
-    //     check_parser_output("struct foo { x: int } extern bar: () -> int;",
-    //         expect![[r#"
-    //         struct foo {
-    //           x: int
-    //         }
-
-    //         extern bar: () -> int;
-
-    // "#]],
-    //  );
-    check_parser_output(
-        "struct foo { abint: (i, (o, g)-> u)->e, b: int }",
-        expect![[r#"
-        struct foo {
-          abint: (i, (o, g) -> u) -> e,
-          b: int
-        }
-
-
-
-"#]],
-    );
+    assert_parse_error!("fn main() -> int { let a: int; a = 5; let b: int; b = a; return b; }");
+    assert_parse_error!("fn main() -> int { return b; let a: int; a = 5; let b: int; b = a; }");
+    assert_parse_error!("fn main() -> int { let a: int; a = 5; } let b: int; ");
+    assert_parse_error!("fn main() -> int { let a: int; a = 5; } let; ");
 }
 
 #[test]

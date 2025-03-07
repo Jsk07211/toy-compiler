@@ -211,6 +211,7 @@ fn parse_program(parser: &mut Parser) -> Result<Program<Unvalidated>, ParseError
     Ok(Program::try_new(structs, externs, functions)?)
 }
 
+/// struct ::= `struct` id `{` LIST(decl) `}`
 fn parse_struct(parser: &mut Parser) -> Result<Struct, ParseError> {
     Ok(Struct::try_new(
         Identifier::try_new(parser.expect(Tk::Id)?)?,
@@ -218,12 +219,16 @@ fn parse_struct(parser: &mut Parser) -> Result<Struct, ParseError> {
     )?)
 }
 
+/// extern ::= `extern` id `:` funtype `;`
 fn parse_extern(parser: &mut Parser) -> Result<Decl, ParseError> {
     let decl = parse_decl(parser)?;
     parser.expect(Tk::Semicolon)?;
     Ok(decl)
 }
 
+/// function ::= `fn` id `(` LIST(decl) `)` `->` type `{` let⋆ stmt⋆ `}`
+///
+/// all declarations must be done at the start of the function
 fn parse_function(parser: &mut Parser) -> Result<Function, ParseError> {
     let name = Identifier::try_new(parser.expect(Tk::Id)?)?;
     let prms: Vec<Decl> = get_list_decl(parser, (Tk::OpenParen, Tk::CloseParen))?
@@ -237,49 +242,37 @@ fn parse_function(parser: &mut Parser) -> Result<Function, ParseError> {
 
     parser.expect(Tk::OpenBrace)?;
 
-    while !parser.eat(Tk::CloseBrace) {
-        if parser.eat(Tk::Let) {
-            if !parser.eat(Tk::Semicolon) {
-                locals.insert(parse_decl(parser)?);
+    // let ::= `let` LIST(decl) `;`
+    while parser.eat(Tk::Let) {
+        if !parser.eat(Tk::Semicolon) {
+            locals.insert(parse_decl(parser)?);
 
-                while !parser.eat(Tk::Semicolon) {
-                    parser.expect(Tk::Comma)?;
-                    locals.insert(parse_decl(parser)?);
-                }
+            while !parser.eat(Tk::Semicolon) {
+                parser.expect(Tk::Comma)?;
+                locals.insert(parse_decl(parser)?);
             }
-        } else {
-            stmts.push(parse_stmt(parser)?);
         }
+    }
+
+    while !parser.eat(Tk::CloseBrace) {
+        stmts.push(parse_stmt(parser)?);
     }
 
     Ok(Function::try_new(name, prms, rettyp, locals, stmts)?)
 }
 
+/// decl ::= id `:` type
 fn parse_decl(parser: &mut Parser) -> Result<Decl, ParseError> {
     let name = Identifier::try_new(parser.expect(Tk::Id)?)?;
     parser.expect(Tk::Colon)?;
-    let typ = parse_type(parser)?;
 
-    Ok(Decl { name, typ })
+    Ok(Decl {
+        name,
+        typ: parse_type(parser)?,
+    })
 }
 
-fn get_list_decl(parser: &mut Parser, delims: (Tk, Tk)) -> Result<BTreeSet<Decl>, ParseError> {
-    let mut decls = BTreeSet::new();
-
-    parser.expect(delims.0)?; // Immediately fails if it does not start with correct delimiter
-
-    if !parser.eat(delims.1) {
-        decls.insert(parse_decl(parser)?);
-
-        while !parser.eat(delims.1) {
-            parser.expect(Tk::Comma)?;
-            decls.insert(parse_decl(parser)?);
-        }
-    }
-
-    Ok(decls)
-}
-
+// SECTION: Types
 fn parse_type(parser: &mut Parser) -> Result<Type, ParseError> {
     if parser.next_is(Tk::OpenParen) {
         return get_fn_type(parser);
@@ -311,21 +304,7 @@ fn get_fn_type(parser: &mut Parser) -> Result<Type, ParseError> {
     Ok(Type::fn_ty(prms, ret))
 }
 
-fn get_list_types(parser: &mut Parser) -> Result<Vec<Type>, ParseError> {
-    let mut types = vec![];
-
-    if !parser.eat(Tk::CloseParen) {
-        types.push(parse_type(parser)?);
-
-        while !parser.eat(Tk::CloseParen) {
-            parser.expect(Tk::Comma)?;
-            types.push(parse_type(parser)?);
-        }
-    }
-
-    Ok(types)
-}
-
+// SECTION: Statements
 fn parse_stmt(parser: &mut Parser) -> Result<Stmt, ParseError> {
     if let Ok(token) =
         parser.expect_one_of(&[Tk::If, Tk::While, Tk::Break, Tk::Continue, Tk::Return])
@@ -385,21 +364,7 @@ fn assign_call(parser: &mut Parser) -> Result<Stmt, ParseError> {
     }
 }
 
-fn get_list_args(parser: &mut Parser) -> Result<Vec<Exp>, ParseError> {
-    let mut args = vec![];
-
-    if !parser.eat(Tk::CloseParen) {
-        args.push(parse_exp(parser)?);
-
-        while !parser.eat(Tk::CloseParen) {
-            parser.expect(Tk::Comma)?;
-            args.push(parse_exp(parser)?);
-        }
-    }
-
-    Ok(args)
-}
-
+/// block ::= `{` stmt⋆ `}`
 fn parse_block(parser: &mut Parser) -> Result<Vec<Stmt>, ParseError> {
     let mut stmts = vec![];
 
@@ -411,6 +376,8 @@ fn parse_block(parser: &mut Parser) -> Result<Vec<Stmt>, ParseError> {
     Ok(stmts)
 }
 
+// SECTION: Expressions
+
 /// exp ::= logical_op (`?` logical_op `:` logical_op)*
 fn parse_exp(parser: &mut Parser) -> Result<Exp, ParseError> {
     let mut logical_op = parse_logical_op(parser)?;
@@ -418,19 +385,20 @@ fn parse_exp(parser: &mut Parser) -> Result<Exp, ParseError> {
     while parser.eat(Tk::QuestionMark) {
         let tt = parse_logical_op(parser)?;
         parser.expect(Tk::Colon)?;
-        let ff = parse_logical_op(parser)?;
-        logical_op = Exp::select(logical_op, tt, ff);
+
+        logical_op = Exp::select(logical_op, tt, parse_logical_op(parser)?);
     }
 
     Ok(logical_op)
 }
 
 /// logical_op ::= cmp_op ((`and`|`or`) cmp_op)*
+///
+/// Logical operators are right associative
 fn parse_logical_op(parser: &mut Parser) -> Result<Exp, ParseError> {
     let mut cmp_op = parse_cmp_op(parser)?;
 
     if parser.next_is_one_of(&[Tk::And, Tk::Or]) {
-        // Right associative
         cmp_op = Exp::binop(get_binop(parser)?, cmp_op, parse_logical_op(parser)?);
     }
 
@@ -442,10 +410,7 @@ fn parse_cmp_op(parser: &mut Parser) -> Result<Exp, ParseError> {
     let mut add_sub = parse_add_sub(parser)?;
 
     while parser.next_is_one_of(&[Tk::Equal, Tk::NotEq, Tk::Lt, Tk::Lte, Tk::Gt, Tk::Gte]) {
-        let op = get_binop(parser)?;
-        let right = parse_add_sub(parser)?;
-
-        add_sub = Exp::binop(op, add_sub, right);
+        add_sub = Exp::binop(get_binop(parser)?, add_sub, parse_add_sub(parser)?);
     }
 
     Ok(add_sub)
@@ -456,10 +421,7 @@ fn parse_add_sub(parser: &mut Parser) -> Result<Exp, ParseError> {
     let mut div_mul = parse_div_mul(parser)?;
 
     while parser.next_is_one_of(&[Tk::Plus, Tk::Dash]) {
-        let op = get_binop(parser)?;
-        let right = parse_div_mul(parser)?;
-
-        div_mul = Exp::binop(op, div_mul, right);
+        div_mul = Exp::binop(get_binop(parser)?, div_mul, parse_unop(parser)?);
     }
 
     Ok(div_mul)
@@ -470,19 +432,17 @@ fn parse_div_mul(parser: &mut Parser) -> Result<Exp, ParseError> {
     let mut unop = parse_unop(parser)?;
 
     while parser.next_is_one_of(&[Tk::Star, Tk::Slash]) {
-        let op = get_binop(parser)?;
-        let right = parse_unop(parser)?;
-
-        unop = Exp::binop(op, unop, right);
+        unop = Exp::binop(get_binop(parser)?, unop, parse_unop(parser)?);
     }
 
     Ok(unop)
 }
 
 /// unop ::= ((`-`|`not`))* postfix_op
+///
+/// Unary operators are right associative
 fn parse_unop(parser: &mut Parser) -> Result<Exp, ParseError> {
     if parser.next_is_one_of(&[Tk::Dash, Tk::Not]) {
-        // Right associative
         return Ok(Exp::unop(get_unop(parser)?, parse_unop(parser)?));
     }
 
@@ -514,12 +474,10 @@ fn parse_base(parser: &mut Parser) -> Result<Exp, ParseError> {
         match token.1 {
             Tk::Id => Ok(Exp::id_str(token.2)?),
             Tk::Num => {
-                let n = token.2.parse::<i64>();
-
-                if n.is_err() {
-                    Err(ParseError::InvalidI64(token.0, token.2.to_string()))
+                if let Ok(n) = token.2.parse::<i64>() {
+                    Ok(Exp::num_int(n)?)
                 } else {
-                    Ok(Exp::num_int(n.unwrap())?)
+                    Err(ParseError::InvalidI64(token.0, token.2.to_string()))
                 }
             }
             Tk::Nil => Ok(Exp::nil()),
@@ -570,6 +528,7 @@ fn parse_index(parser: &mut Parser, base: Exp) -> Result<Exp, ParseError> {
     }
 }
 
+// SECTION: Get operators (Convert from tokens to operators)
 fn get_binop(parser: &mut Parser) -> Result<BinaryOp, ParseError> {
     let token = parser.next()?;
 
@@ -598,4 +557,52 @@ fn get_unop(parser: &mut Parser) -> Result<UnaryOp, ParseError> {
         Tk::Not => Ok(UnaryOp::Not),
         _ => Err(ParseError::UnexpectedToken(token.0)),
     }
+}
+
+// SECTION: Get list (Get list of specified types)
+fn get_list_decl(parser: &mut Parser, delims: (Tk, Tk)) -> Result<BTreeSet<Decl>, ParseError> {
+    let mut decls = BTreeSet::new();
+
+    parser.expect(delims.0)?; // Immediately fails if it does not start with correct delimiter
+
+    if !parser.eat(delims.1) {
+        decls.insert(parse_decl(parser)?);
+
+        while !parser.eat(delims.1) {
+            parser.expect(Tk::Comma)?;
+            decls.insert(parse_decl(parser)?);
+        }
+    }
+
+    Ok(decls)
+}
+
+fn get_list_types(parser: &mut Parser) -> Result<Vec<Type>, ParseError> {
+    let mut types = vec![];
+
+    if !parser.eat(Tk::CloseParen) {
+        types.push(parse_type(parser)?);
+
+        while !parser.eat(Tk::CloseParen) {
+            parser.expect(Tk::Comma)?;
+            types.push(parse_type(parser)?);
+        }
+    }
+
+    Ok(types)
+}
+
+fn get_list_args(parser: &mut Parser) -> Result<Vec<Exp>, ParseError> {
+    let mut args = vec![];
+
+    if !parser.eat(Tk::CloseParen) {
+        args.push(parse_exp(parser)?);
+
+        while !parser.eat(Tk::CloseParen) {
+            parser.expect(Tk::Comma)?;
+            args.push(parse_exp(parser)?);
+        }
+    }
+
+    Ok(args)
 }
