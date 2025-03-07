@@ -265,42 +265,45 @@ fn parse_function(parser: &mut Parser) -> Result<Function, ParseError> {
 fn parse_decl(parser: &mut Parser) -> Result<Decl, ParseError> {
     let name = Identifier::try_new(parser.expect(Tk::Id)?)?;
     parser.expect(Tk::Colon)?;
-    let typ = parse_type(parser)?;
 
-    Ok(Decl { name, typ })
+    Ok(Decl {
+        name,
+        typ: parse_type(parser)?,
+    })
 }
 
+/// type ::= `int` | id | `&` type | `[` type `]` | funtype
 fn parse_type(parser: &mut Parser) -> Result<Type, ParseError> {
     if parser.next_is(Tk::OpenParen) {
         return get_fn_type(parser);
     }
 
-    let token = parser.expect_one_of(&[Tk::Int, Tk::Id, Tk::Ampersand, Tk::OpenBracket])?;
+    let token = parser.next()?;
 
-    match token.0 {
+    match token.1 {
         Tk::Int => Ok(Type::int_ty()),
-        Tk::Id => Ok(Type::struct_ty(&Identifier::try_new(token.1)?)?),
+        Tk::Id => Ok(Type::struct_ty(&Identifier::try_new(token.2)?)?),
         Tk::Ampersand => Ok(Type::ptr_ty(parse_type(parser)?)),
         Tk::OpenBracket => {
             let typ = parse_type(parser)?;
             parser.expect(Tk::CloseBracket)?;
             Ok(Type::array_ty(typ))
         }
-        _ => Err(ParseError::UnexpectedToken(parser.get_idx().unwrap())),
+        _ => Err(ParseError::UnexpectedToken(token.0)),
     }
 }
 
-/// Gets types of function parameters
+/// `(` LIST(type) `)` `->` type
 ///
-/// Returns an error if structure of `(` LIST(type) `)` `->` type is not met
+/// gets types of function parameters
 fn get_fn_type(parser: &mut Parser) -> Result<Type, ParseError> {
     parser.expect(Tk::OpenParen)?;
     let prms = get_list_types(parser)?;
     parser.expect(Tk::Arrow)?;
-    let ret = parse_type(parser)?;
-    Ok(Type::fn_ty(prms, ret))
+    Ok(Type::fn_ty(prms, parse_type(parser)?))
 }
 
+/// stmt ::= exp (`=` exp)? `;` | `if` exp block (`else` block)? | `while` exp block | `break` `;` | `continue` `;` | `return` exp `;`
 fn parse_stmt(parser: &mut Parser) -> Result<Stmt, ParseError> {
     if let Ok(token) =
         parser.expect_one_of(&[Tk::If, Tk::While, Tk::Break, Tk::Continue, Tk::Return])
@@ -388,11 +391,12 @@ fn parse_exp(parser: &mut Parser) -> Result<Exp, ParseError> {
 }
 
 /// logical_op ::= cmp_op ((`and`|`or`) cmp_op)*
+///
+/// logical operators are right associative
 fn parse_logical_op(parser: &mut Parser) -> Result<Exp, ParseError> {
     let mut cmp_op = parse_cmp_op(parser)?;
 
     if parser.next_is_one_of(&[Tk::And, Tk::Or]) {
-        // Right associative
         cmp_op = Exp::binop(get_binop(parser)?, cmp_op, parse_logical_op(parser)?);
     }
 
@@ -433,9 +437,10 @@ fn parse_div_mul(parser: &mut Parser) -> Result<Exp, ParseError> {
 }
 
 /// unop ::= ((`-`|`not`))* postfix_op
+///
+/// unary operators are right associative
 fn parse_unop(parser: &mut Parser) -> Result<Exp, ParseError> {
     if parser.next_is_one_of(&[Tk::Dash, Tk::Not]) {
-        // Right associative
         return Ok(Exp::unop(get_unop(parser)?, parse_unop(parser)?));
     }
 
@@ -455,44 +460,33 @@ fn parse_postfix_op(parser: &mut Parser) -> Result<Exp, ParseError> {
 
 /// base ::= id | num | `nil` | `new` type | `[` type `;` exp `]` | `(` exp `)`
 fn parse_base(parser: &mut Parser) -> Result<Exp, ParseError> {
-    if parser.next_is_one_of(&[
-        Tk::Id,
-        Tk::Num,
-        Tk::Nil,
-        Tk::New,
-        Tk::OpenBracket,
-        Tk::OpenParen,
-    ]) {
-        let token = parser.next()?;
-        match token.1 {
-            Tk::Id => Ok(Exp::id_str(token.2)?),
-            Tk::Num => {
-                if let Ok(n) = token.2.parse::<i64>() {
-                    Ok(Exp::num_int(n)?)
-                } else {
-                    Err(ParseError::InvalidI64(token.0, token.2.to_string()))
-                }
+    let token = parser.next()?;
+    match token.1 {
+        Tk::Id => Ok(Exp::id_str(token.2)?),
+        Tk::Num => {
+            if let Ok(n) = token.2.parse::<i64>() {
+                Ok(Exp::num_int(n)?)
+            } else {
+                Err(ParseError::InvalidI64(token.0, token.2.to_string()))
             }
-            Tk::Nil => Ok(Exp::nil()),
-            Tk::New => Ok(Exp::new_single(parse_type(parser)?)),
-            Tk::OpenBracket => {
-                let t = parse_type(parser)?;
-                parser.expect(Tk::Semicolon)?;
-                let amt = parse_exp(parser)?;
-                parser.expect(Tk::CloseBracket)?;
-
-                Ok(Exp::new_array(t, amt))
-            }
-            Tk::OpenParen => {
-                let exp = parse_exp(parser)?;
-                parser.expect(Tk::CloseParen)?;
-
-                Ok(exp)
-            }
-            _ => Err(ParseError::UnexpectedToken(token.0)),
         }
-    } else {
-        Err(ParseError::UnexpectedToken(parser.get_idx().unwrap()))
+        Tk::Nil => Ok(Exp::nil()),
+        Tk::New => Ok(Exp::new_single(parse_type(parser)?)),
+        Tk::OpenBracket => {
+            let t = parse_type(parser)?;
+            parser.expect(Tk::Semicolon)?;
+            let amt = parse_exp(parser)?;
+            parser.expect(Tk::CloseBracket)?;
+
+            Ok(Exp::new_array(t, amt))
+        }
+        Tk::OpenParen => {
+            let exp = parse_exp(parser)?;
+            parser.expect(Tk::CloseParen)?;
+
+            Ok(exp)
+        }
+        _ => Err(ParseError::UnexpectedToken(token.0)),
     }
 }
 
