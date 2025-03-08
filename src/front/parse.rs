@@ -194,8 +194,8 @@ fn parse_program(parser: &mut Parser) -> Result<Program<Unvalidated>, ParseError
     let mut functions = BTreeSet::new();
 
     while !parser.is_empty() {
-        let token = parser.expect_one_of(&[Tk::Struct, Tk::Extern, Tk::Fn])?;
-        match token.0 {
+        let token = parser.next()?;
+        match token.1 {
             Tk::Struct => {
                 structs.insert(parse_struct(parser)?);
             }
@@ -205,7 +205,7 @@ fn parse_program(parser: &mut Parser) -> Result<Program<Unvalidated>, ParseError
             Tk::Fn => {
                 functions.insert(parse_function(parser)?);
             }
-            _ => return Err(ParseError::UnexpectedToken(parser.get_idx().unwrap())),
+            _ => return Err(ParseError::UnexpectedToken(token.0)),
         }
     }
 
@@ -516,6 +516,7 @@ fn parse_index(parser: &mut Parser, base: Exp) -> Result<Exp, ParseError> {
 }
 
 // SECTION: Get operators (Convert from tokens to operators)
+
 fn get_binop(parser: &mut Parser) -> Result<BinaryOp, ParseError> {
     let token = parser.next()?;
 
@@ -547,6 +548,7 @@ fn get_unop(parser: &mut Parser) -> Result<UnaryOp, ParseError> {
 }
 
 // SECTION: Get list (Get list of specified types)
+
 fn get_list_decl(parser: &mut Parser, delims: (Tk, Tk)) -> Result<BTreeSet<Decl>, ParseError> {
     let mut decls = BTreeSet::new();
 
