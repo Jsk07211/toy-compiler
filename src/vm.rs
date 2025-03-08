@@ -63,6 +63,8 @@ impl Value {
     }
 }
 
+const NULLPTR: Value = Value::Address(Address::Nil);
+
 /// Stack frames
 #[derive(Clone)]
 struct Frame<'prog> {
@@ -101,6 +103,8 @@ pub enum RuntimeError {
     UnknownExtern(Id, Type),
     #[error("read_num: input ended prematurely")]
     EndOfInput,
+    #[error("the program did not finish within the requested number of instructions")]
+    OutOfCompute,
 }
 
 type Result<T> = std::result::Result<T, RuntimeError>;
@@ -108,8 +112,8 @@ type Result<T> = std::result::Result<T, RuntimeError>;
 /// Run the program to completion.
 ///
 /// Return the return code and the list of numbers printed to the stdout.
-pub fn run(p: &Program, input: Vec<i64>) -> Result<(i64, Vec<i64>)> {
-    let vm = Vm::try_new(p, input)?;
+pub fn run(p: &Program, input: Vec<i64>, step_budget: usize) -> Result<(i64, Vec<i64>)> {
+    let vm = Vm::try_new(p, input, step_budget)?;
     vm.run()
 }
 
@@ -163,10 +167,12 @@ struct Vm<'prog> {
     output: Vec<i64>,
     // external functions available to this program
     externs: Map<Id, Extern>,
+    // the number of instructions the program is allowed to execute
+    step_budget: usize,
 }
 
 impl<'prog> Vm<'prog> {
-    fn try_new(program: &'prog Program, input: Vec<i64>) -> Result<Self> {
+    fn try_new(program: &'prog Program, input: Vec<i64>, step_budget: usize) -> Result<Self> {
         let frame = mk_frame(program, &id("main"), vec![], Some(id("@ret")));
         let dummy_frame = frame.clone();
         let mut this = Self {
@@ -187,6 +193,7 @@ impl<'prog> Vm<'prog> {
                 .iter()
                 .map(|p| Extern::try_from(p).map(Extern::with_id))
                 .collect::<Result<_>>()?,
+            step_budget,
         };
 
         // Add a dummy stack frame for collecting the final return value.  This
@@ -216,6 +223,10 @@ impl<'prog> Vm<'prog> {
     }
 
     fn step(&mut self) -> Result<()> {
+        if self.step_budget == 0 {
+            return Err(OutOfCompute);
+        }
+        self.step_budget -= 1;
         if let Some(inst) = self.frame.bb.insts.get(self.frame.inst_idx) {
             self.frame.inst_idx += 1;
             self.step_inst(inst)
@@ -229,6 +240,13 @@ impl<'prog> Vm<'prog> {
             .env
             .get(&x)
             .or_else(|| self.funptrs.get(&x))
+            .or_else(|| {
+                if *x == Program::NULL {
+                    Some(&NULLPTR)
+                } else {
+                    None
+                }
+            })
             .ok_or(UndefinedVariable(x))
     }
 
@@ -368,6 +386,15 @@ impl<'prog> Vm<'prog> {
                     }
                     (Value::Address(left), Value::Address(right)) if *rop == RelOp::NotEq => {
                         !address_eq(left, right)
+                    }
+                    (Value::FnPtr(left), Value::FnPtr(right)) if *rop == RelOp::Eq => left == right,
+                    (Value::FnPtr(left), Value::FnPtr(right)) if *rop == RelOp::NotEq => {
+                        left != right
+                    }
+                    (Value::FnPtr(_), Value::Address(_)) | (Value::Address(_), Value::FnPtr(_))
+                        if *rop == RelOp::Eq || *rop == RelOp::NotEq =>
+                    {
+                        *rop == RelOp::NotEq
                     }
                     (left, right) => {
                         return Err(TypeError(format!(
