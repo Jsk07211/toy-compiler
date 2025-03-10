@@ -1,6 +1,6 @@
 //! lower the AST to LIR.
 use crate::{
-    front::ast::{self, Exp, Stmt, Struct},
+    front::ast::{self, Exp, Stmt, Struct, Decl},
     middle::lir::{self, Inst, Terminal, id},
     types::Type,
     utils::Validated,
@@ -16,6 +16,7 @@ pub fn lower(prog: ast::Program<Validated>) -> lir::Program {
     let mut low = Lower::new();
 
     lower_structs(&mut low, prog.structs());
+    lower_externs(&mut low, prog.externs());
     
 
     // 1. lower struct definitions.
@@ -163,7 +164,13 @@ fn lower_structs(low: &mut Lower, structs: &Set<Struct>) {
 
         low.structs.insert(struct_name, decl_map);
     }
-    println!("{:?}", low.structs);
+}
+
+fn lower_externs(low: &mut Lower, decls: &Set<Decl>) {
+    for decl in decls.iter() {
+        low.externs.insert(id(&decl.name), decl.typ);
+    }
+    println!("{:?}", low.externs);
 }
 
 fn lower_stmts(low: &mut Lower, stmts: &[Stmt], loop_info: Option<(lir::Id, lir::Id)>) {

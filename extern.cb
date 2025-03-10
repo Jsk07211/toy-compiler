@@ -1,0 +1,10 @@
+// Run using cmd: cargo run --bin cflat -- -o source extern.cb
+
+extern print_num_num: (int) -> int;
+extern read_num: () -> int;
+
+struct bar { a: &bar, b: &&int }
+
+fn foo(x:int, y: &[&bar]) -> &int { return nil; }
+
+fn main() -> int { return 0; }
