@@ -158,17 +158,25 @@ enum TvEntry {
 
 /// struct_def = { NEWLINE* ~ "struct" ~ id ~ "{" ~ NEWLINE* ~ (decl ~ NEWLINE*)+ ~ "}" ~ NEWLINE* }
 fn lower_structs(low: &mut Lower, structs: &Set<Struct>) {
-    for def in structs.iter() {
-        let struct_name = id(&def.name);
+    // for def in structs.iter() {
+    //     low.structs.insert(id(&def.name), def
+    //         .fields()
+    //         .iter()
+    //         .map(|decl| (id(&decl.name), decl.typ))
+    //         .collect::<Map<lir::Id, Type>>());
+    // }
 
-        let decl_map: Map<lir::Id, Type> = def
-            .fields()
-            .iter()
-            .map(|decl| (id(&decl.name), decl.typ))
-            .collect();
+    structs.iter().map(|def| {
+        low.structs.insert(
+            id(&def.name),
+            def.fields()
+                .iter()
+                .map(|decl| (id(&decl.name), decl.typ))
+                .collect::<Map<lir::Id, Type>>(),
+        )
+    });
 
-        low.structs.insert(struct_name, decl_map);
-    }
+    println!("{:?}", low.structs);
 }
 
 /// extern_decl = { NEWLINE* ~ "extern" ~ decl ~ NEWLINE* }
@@ -179,11 +187,11 @@ fn lower_externs(low: &mut Lower, decls: &Set<Decl>) {
 }
 
 /// extern_decl = { NEWLINE* ~ "extern" ~ decl ~ NEWLINE* }
+/// global function pointers (one per function, except main)
 fn lower_funptrs(_low: &mut Lower, _functions: &Set<Function>) {
     // functions.iter().filter(|func| func)
 }
 
-/// global function pointers (one per function, except main)
 fn lower_stmts(low: &mut Lower, stmts: &[Stmt], loop_info: Option<(lir::Id, lir::Id)>) {
     for stmt in stmts {
         lower_stmt(low, stmt, loop_info);
