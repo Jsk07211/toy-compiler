@@ -24,9 +24,11 @@ struct Args {
     /// the LIR program file.  must have the extension .lir for normal LIR
     /// programs, and .lirj for LIR programs in JSON format.
     program: String,
-    /// the LIR program file.  must have the extension .lir for normal LIR
-    /// programs, and .lirj for LIR programs in JSON format.
+    /// the input data for the LIR program.
     input_file: Option<String>,
+    /// the maximum number of instructions the LIR program is allowed to execute.
+    #[arg(short, long, default_value_t = 1_000_000)]
+    budget: usize,
 }
 
 fn main() {
@@ -61,7 +63,7 @@ fn main() {
         panic!("The input file must be have a .lir or .lirj extension.")
     };
 
-    match run(&lir, input) {
+    match run(&lir, input, args.budget) {
         Ok((n, output)) => {
             for n in output {
                 println!("{n}");
