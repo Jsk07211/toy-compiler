@@ -1,19 +1,22 @@
 //! lower the AST to LIR.
-
 use crate::{
-    front::ast::{self, Exp, Stmt},
-    middle::lir::{self, Inst, Terminal},
+    front::ast::{self, Exp, Stmt, Struct},
+    middle::lir::{self, Inst, Terminal, id},
     types::Type,
     utils::Validated,
     Map,
+    Set,
 };
 
 // SECTION: public interface
 
 /// translate a valid AST into LIR format.
-pub fn lower(_prog: ast::Program<Validated>) -> lir::Program {
+pub fn lower(prog: ast::Program<Validated>) -> lir::Program {
     // Initialize the lowering context
-    let mut _low = Lower::new();
+    let mut low = Lower::new();
+
+    lower_structs(&mut low, prog.structs());
+    
 
     // 1. lower struct definitions.
     // 2. lower extern declarations.
@@ -149,6 +152,20 @@ enum TvEntry {
     dead_code,
     reason = "You haven't implemented the parts of lowering using this"
 )]
+fn lower_structs(low: &mut Lower, structs: &Set<Struct>) {
+    for def in structs.iter() {
+        let struct_name = id(&def.name);
+        let mut decl_map = Map::new();
+
+        for decl in def.fields().iter() {
+            decl_map.insert(id(&decl.name), decl.typ);
+        }
+
+        low.structs.insert(struct_name, decl_map);
+    }
+    println!("{:?}", low.structs);
+}
+
 fn lower_stmts(low: &mut Lower, stmts: &[Stmt], loop_info: Option<(lir::Id, lir::Id)>) {
     for stmt in stmts {
         lower_stmt(low, stmt, loop_info);
