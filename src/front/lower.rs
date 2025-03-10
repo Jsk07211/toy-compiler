@@ -129,6 +129,7 @@ impl Lower {
 
     // return the type of variable `x`.
     fn type_of(&self, _x: &lir::Id) -> Type {
+        // If not local var, could be function ptr, so we look up in functions
         todo!()
     }
 }

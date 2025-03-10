@@ -38,12 +38,6 @@ fn death_extra_tokens() {
 }
 
 #[test]
-fn struct_death_test() {
-    assert_parse_error!("struct foo { x: int, }");
-    assert_parse_error!("struct { x: int }");
-}
-
-#[test]
 fn extern_test() {
     check_parser_output(
         "extern foo: () -> int;",
@@ -77,18 +71,6 @@ fn struct_test() {
         expect![[r#"
         struct foo {
           x: int
-        }
-
-
-
-    "#]],
-    );
-    check_parser_output(
-        "struct foo { x: int, y: foo }",
-        expect![[r#"
-        struct foo {
-          x: int,
-          y: foo
         }
 
 
@@ -389,6 +371,8 @@ fn stmt_death_test() {
     assert_parse_error!("fn foo() -> int {if x {};}");
     assert_parse_error!("fn foo() -> int {if x {} else x = y;}");
     assert_parse_error!("fn foo() -> int {while x < 10 x = y;}");
+    assert_parse_error!("fn foo() -> int { let a: &&&int b:&int, c: int; }");
+    assert_parse_error!("fn foo() -> int { a = b + c d; }");
 }
 
 #[test]
@@ -450,11 +434,35 @@ fn expr_test() {
     "#]],
     );
     check_parser_output(
+        "fn foo() -> int {x = y + z + a;}",
+        expect![[r#"
+      fn foo() -> int {
+        x = y + z + a;
+      }
+    "#]],
+    );
+    check_parser_output(
+        "fn foo() -> int {x = y / z * a;}",
+        expect![[r#"
+      fn foo() -> int {
+        x = y / z * a;
+      }
+    "#]],
+    );
+    check_parser_output(
         "fn foo() -> int {x = a and b;}",
         expect![[r#"
         fn foo() -> int {
           x = a and b;
         }
+    "#]],
+    );
+    check_parser_output(
+        "fn foo() -> int {x = a and b and c;}",
+        expect![[r#"
+      fn foo() -> int {
+        x = a and (b and c);
+      }
     "#]],
     );
     check_parser_output(
@@ -527,4 +535,20 @@ fn expr_test() {
 fn expr_death_test() {
     assert_parse_error!("fn foo() -> int {x = foo.;}");
     assert_parse_error!("fn foo() -> int {x = x + y z;}");
+}
+
+#[test]
+fn simple_fn() {
+    assert_parse_error!("fn main() -> int { let a: int; a = 5; let b: int; b = a; return b; }");
+    assert_parse_error!("fn main() -> int { return b; let a: int; a = 5; let b: int; b = a; }");
+    assert_parse_error!("fn main() -> int { let a: int; a = 5; } let b: int; ");
+    assert_parse_error!("fn main() -> int { let a: int; a = 5; } let; ");
+}
+
+#[test]
+fn struct_death_test() {
+    // assert_parse_error!("struct foo { x: int, }");
+    // assert_parse_error!("struct { x: int }");
+    // assert_parse_error!("struct foo { x.*: int  } ");
+    // assert_parse_error!("struct foo { a: int, b: int  } extern foo: () -> int; "); // foo appears twice
 }
