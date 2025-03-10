@@ -1,11 +1,10 @@
 //! lower the AST to LIR.
 use crate::{
-    front::ast::{self, Exp, Stmt, Struct, Decl},
-    middle::lir::{self, Inst, Terminal, id},
+    front::ast::{self, Decl, Exp, Function, Stmt, Struct},
+    middle::lir::{self, id, Inst, Terminal},
     types::Type,
     utils::Validated,
-    Map,
-    Set,
+    Map, Set,
 };
 
 // SECTION: public interface
@@ -17,10 +16,13 @@ pub fn lower(prog: ast::Program<Validated>) -> lir::Program {
 
     lower_structs(&mut low, prog.structs());
     lower_externs(&mut low, prog.externs());
-    
+    lower_funptrs(&mut low, prog.functions());
 
     // 1. lower struct definitions.
     // 2. lower extern declarations.
+
+    // funptr_decl = { NEWLINE* ~ "funptr" ~ decl ~ NEWLINE* }
+    // funptrs are global function decl
     // 3. make implicit global function pointers explicit.
     // 4. lower each function.
     // 5. create the lir::Program object.
@@ -153,26 +155,35 @@ enum TvEntry {
     dead_code,
     reason = "You haven't implemented the parts of lowering using this"
 )]
+
+/// struct_def = { NEWLINE* ~ "struct" ~ id ~ "{" ~ NEWLINE* ~ (decl ~ NEWLINE*)+ ~ "}" ~ NEWLINE* }
 fn lower_structs(low: &mut Lower, structs: &Set<Struct>) {
     for def in structs.iter() {
         let struct_name = id(&def.name);
-        let mut decl_map = Map::new();
 
-        for decl in def.fields().iter() {
-            decl_map.insert(id(&decl.name), decl.typ);
-        }
+        let decl_map: Map<lir::Id, Type> = def
+            .fields()
+            .iter()
+            .map(|decl| (id(&decl.name), decl.typ))
+            .collect();
 
         low.structs.insert(struct_name, decl_map);
     }
 }
 
+/// extern_decl = { NEWLINE* ~ "extern" ~ decl ~ NEWLINE* }
 fn lower_externs(low: &mut Lower, decls: &Set<Decl>) {
     for decl in decls.iter() {
         low.externs.insert(id(&decl.name), decl.typ);
     }
-    println!("{:?}", low.externs);
 }
 
+/// extern_decl = { NEWLINE* ~ "extern" ~ decl ~ NEWLINE* }
+fn lower_funptrs(_low: &mut Lower, _functions: &Set<Function>) {
+    // functions.iter().filter(|func| func)
+}
+
+/// global function pointers (one per function, except main)
 fn lower_stmts(low: &mut Lower, stmts: &[Stmt], loop_info: Option<(lir::Id, lir::Id)>) {
     for stmt in stmts {
         lower_stmt(low, stmt, loop_info);
