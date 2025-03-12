@@ -138,7 +138,7 @@ impl Lower {
         // call release at end of x = 1 + 2; (uses _tmp1 to store 1+2) so _tmp1 can now store 3+4
         for var in vars.iter() {
             let key = (self.type_of(var), var.starts_with("_inner_"));
-            if let Some(fresh_vec) = self.fresh_vars.get(&key) {
+            if let Some(fresh_vec) = self.fresh_vars.get_mut(&key) {
                 fresh_vec.push(*var);
             }
         }
@@ -155,8 +155,8 @@ impl Lower {
         // If not local var, could be function ptr, so we look up in functions
         if let Some(typ) = self.locals.get(x) {
             *typ
-        } if let Some(typ) = self.funptrs.get(x) {
-            *typ
+        } else {
+            *self.funptrs.get(x).unwrap()
         }
     }
 }
@@ -218,25 +218,20 @@ fn lower_funptrs(low: &mut Lower, functions: &Set<Function>) {
 
 /// for each function in a program, lower stmts
 fn lower_function(low: &mut Lower, function: &Function) -> Result<lir::Function, lir::LirError> {
-        let name = function.name;
-        let prms = function.prms();
-        let rettyp = function.rettyp;
-        let locals = function.locals();
+    // Mark beginning of function
+    low.emit_lbl(id("entry"));
 
-        // Mark beginning of function
-        low.emit_lbl("entry");
+    // We do not begin in a loop, so no loop info is provided
+    lower_stmts(low, &function.stmts, None);
 
-        // We do not begin in a loop, so no loop info is provided
-        lower_stmts(low, function.stmts.as_array(), None);
+    // Create blocks from tv
+    let body = create_cfg(&low.const_insts, &low.tv);
 
-        // Create blocks from tv
-        let body = create_cfg(low.const_insts.as_array(), low.tv.as_array());
+    // Clear lower
+    low.perfun_reset();
 
-        // Clear lower
-        low.perfun_reset();
-
-        // Create function
-        lir::Function::try_new(name, prms, rettyp, locals, body)
+    // Create function
+    lir::Function::try_new(id(&*function.name), low.prms.clone(), function.rettyp, low.locals.clone(), body)
 }
 
 fn lower_stmts(low: &mut Lower, stmts: &[Stmt], loop_info: Option<(lir::Id, lir::Id)>) {
@@ -273,8 +268,9 @@ fn lower_stmt(low: &mut Lower, stmt: &Stmt, _loop_info: Option<(lir::Id, lir::Id
 )]
 fn lower_exp(low: &mut Lower, e: &Exp) -> lir::Id {
     match &**e {
-        ast::ExpI::Val(place) => todo!(),
-        ast::ExpI::Num(rhs) => {
+        ast::ExpI::Val(_place) => todo!(),
+        ast::ExpI::Num(n) => {
+            let rhs = n.val();
             let lhs = id(&rhs.to_string());
             low.emit_inst(Inst::Const { lhs, rhs });
             lhs
@@ -325,7 +321,7 @@ fn create_cfg(_const_insts: &[Inst], tv: &[TvEntry]) -> Map<lir::Id, lir::Block>
     for entry in tv {
         match entry {
             TvEntry::Inst(_inst) if _in_block => {
-                _bb.insts.push(_inst);
+                _bb.insts.push(_inst.clone());
             },
             &TvEntry::Term(_term) if _in_block => {
                 _bb.term = _term;
