@@ -407,18 +407,6 @@ impl Function {
     pub fn locals(&self) -> &Map<Id, Type> {
         &self.locals
     }
-
-    // generate a fresh label based on `base`.
-    #[allow(dead_code)] // remove this after you use this function.
-    fn fresh_lbl(&self, _base: &str) -> Id {
-        todo!()
-    }
-
-    // generate a fresh variable name based on `base`.
-    #[allow(dead_code)] // remove this after you use this function.
-    fn fresh_var(&self, base: &str) -> Id {
-        todo!()
-    }
 }
 
 fn typecheck(_prog: &Program) -> Result<(), LirError> {

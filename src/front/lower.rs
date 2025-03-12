@@ -10,17 +10,23 @@ use crate::{
 // SECTION: public interface
 
 /// translate a valid AST into LIR format.
-pub fn lower(prog: ast::Program<Validated>) -> lir::Program {
+pub fn lower(prog: ast::Program<Validated>) -> Result<lir::Program, lir::LirError> {
     // Initialize the lowering context
     let mut low = Lower::new();
 
     lower_structs(&mut low, prog.structs());
     lower_externs(&mut low, prog.externs());
     lower_funptrs(&mut low, prog.functions());
-    lower_functions(&mut low, prog.functions());
+
+    let mut functions: Map<lir::Id, lir::Function> = Map::new();
+
+    for function in prog.functions() {
+        functions.insert(id(&*function.name), lower_function(&mut low, function)?);
+    }
+
     // 4. lower each function.
     // 5. create the lir::Program object.
-    todo!()
+    lir::Program::try_new(low.funptrs, low.structs, low.externs, functions) 
 }
 
 // SECTION: lowering utilities
@@ -95,7 +101,7 @@ impl Lower {
     // do not call this function directly, use `fresh_inner()` or
     // `fresh_non_inner()`.
     fn fresh_impl(&mut self, typ: Type, is_inner: bool) -> lir::Id {
-        if let Some(list) = self.fresh_vars.get(&(typ, is_inner)) {
+        if let Some(list) = self.fresh_vars.get_mut(&(typ, is_inner)) {
             if let Some(var) = list.pop() {
                 // Free var of correct type available for reuse
                 return var;
@@ -103,7 +109,7 @@ impl Lower {
         }
 
         self.fresh_ctr += 1;
-        let name = (if is_inner { "_inner_" } else { "_tmp_" }).to_string() + self.fresh_ctr;
+        let name = (if is_inner { "_inner_" } else { "_tmp_" }).to_string() + &self.fresh_ctr.to_string();
         id(&name)
     }
 
@@ -131,7 +137,10 @@ impl Lower {
         // eg. x = 1 + 2; x = 3 + 4;
         // call release at end of x = 1 + 2; (uses _tmp1 to store 1+2) so _tmp1 can now store 3+4
         for var in vars.iter() {
-            self.fresh_vars.insert(var, (**var).starts_with("_inner_"))
+            let key = (self.type_of(var), var.starts_with("_inner_"));
+            if let Some(fresh_vec) = self.fresh_vars.get(&key) {
+                fresh_vec.push(*var);
+            }
         }
     }
 
@@ -145,9 +154,9 @@ impl Lower {
     fn type_of(&self, x: &lir::Id) -> Type {
         // If not local var, could be function ptr, so we look up in functions
         if let Some(typ) = self.locals.get(x) {
-            typ
-        } else if let Some(typ) = self.funptrs.get(x) {
-            typ
+            *typ
+        } if let Some(typ) = self.funptrs.get(x) {
+            *typ
         }
     }
 }
@@ -208,10 +217,26 @@ fn lower_funptrs(low: &mut Lower, functions: &Set<Function>) {
 }
 
 /// for each function in a program, lower stmts
-fn lower_functions(low: &mut Lower, functions: &Set<Function>) -> Vec<lir::Function> {
-    for function in functions.iter() {
-        // TODO: Init 
-    }
+fn lower_function(low: &mut Lower, function: &Function) -> Result<lir::Function, lir::LirError> {
+        let name = function.name;
+        let prms = function.prms();
+        let rettyp = function.rettyp;
+        let locals = function.locals();
+
+        // Mark beginning of function
+        low.emit_lbl("entry");
+
+        // We do not begin in a loop, so no loop info is provided
+        lower_stmts(low, function.stmts.as_array(), None);
+
+        // Create blocks from tv
+        let body = create_cfg(low.const_insts.as_array(), low.tv.as_array());
+
+        // Clear lower
+        low.perfun_reset();
+
+        // Create function
+        lir::Function::try_new(name, prms, rettyp, locals, body)
 }
 
 fn lower_stmts(low: &mut Lower, stmts: &[Stmt], loop_info: Option<(lir::Id, lir::Id)>) {
@@ -226,7 +251,7 @@ fn lower_stmts(low: &mut Lower, stmts: &[Stmt], loop_info: Option<(lir::Id, lir:
     dead_code,
     reason = "You haven't implemented the parts of lowering using this"
 )]
-fn lower_stmt(_low: &mut Lower, stmt: &Stmt, _loop_info: Option<(lir::Id, lir::Id)>) -> lir::Id {
+fn lower_stmt(low: &mut Lower, stmt: &Stmt, _loop_info: Option<(lir::Id, lir::Id)>) -> lir::Id {
     match stmt {
         Stmt::Assign(_, _) => todo!(),
         Stmt::Call(_) => todo!(),
@@ -234,7 +259,11 @@ fn lower_stmt(_low: &mut Lower, stmt: &Stmt, _loop_info: Option<(lir::Id, lir::I
         Stmt::While(_, _) => todo!(),
         Stmt::Break => todo!(),
         Stmt::Continue => todo!(),
-        Stmt::Return(_) => todo!(),
+        Stmt::Return(e) => {
+            let ret = lower_exp(low, e);
+            low.emit_term(Terminal::Ret(ret));
+            ret
+        },
     }
 }
 
@@ -242,10 +271,14 @@ fn lower_stmt(_low: &mut Lower, stmt: &Stmt, _loop_info: Option<(lir::Id, lir::I
     dead_code,
     reason = "You haven't implemented the parts of lowering using this"
 )]
-fn lower_exp(_low: &mut Lower, e: &Exp) -> lir::Id {
+fn lower_exp(low: &mut Lower, e: &Exp) -> lir::Id {
     match &**e {
-        ast::ExpI::Val(_) => todo!(),
-        ast::ExpI::Num(_) => todo!(),
+        ast::ExpI::Val(place) => todo!(),
+        ast::ExpI::Num(rhs) => {
+            let lhs = id(&rhs.to_string());
+            low.emit_inst(Inst::Const { lhs, rhs });
+            lhs
+        },   // Numbers are constants
         ast::ExpI::Nil => todo!(),
         ast::ExpI::Select { .. } => todo!(),
         ast::ExpI::UnOp(_, _) => todo!(),
@@ -291,13 +324,17 @@ fn create_cfg(_const_insts: &[Inst], tv: &[TvEntry]) -> Map<lir::Id, lir::Block>
 
     for entry in tv {
         match entry {
-            TvEntry::Inst(_inst) if _in_block => todo!(),
-            &TvEntry::Term(_term) if _in_block => todo!(),
+            TvEntry::Inst(_inst) if _in_block => {
+                _bb.insts.push(_inst);
+            },
+            &TvEntry::Term(_term) if _in_block => {
+                _bb.term = _term;
+            },
             &TvEntry::Label(_lbl) => {
                 assert!(!_in_block);
                 _in_block = true;
 
-                todo!()
+                _bb.lbl = _lbl;
             }
             _ => (),
         }
