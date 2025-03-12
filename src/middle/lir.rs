@@ -416,7 +416,7 @@ impl Function {
 
     // generate a fresh variable name based on `base`.
     #[allow(dead_code)] // remove this after you use this function.
-    fn fresh_var(&self, _base: &str) -> Id {
+    fn fresh_var(&self, base: &str) -> Id {
         todo!()
     }
 }

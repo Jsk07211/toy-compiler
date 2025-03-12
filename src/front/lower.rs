@@ -17,13 +17,7 @@ pub fn lower(prog: ast::Program<Validated>) -> lir::Program {
     lower_structs(&mut low, prog.structs());
     lower_externs(&mut low, prog.externs());
     lower_funptrs(&mut low, prog.functions());
-
-    // 1. lower struct definitions.
-    // 2. lower extern declarations.
-
-    // funptr_decl = { NEWLINE* ~ "funptr" ~ decl ~ NEWLINE* }
-    // funptrs are global function decl
-    // 3. make implicit global function pointers explicit.
+    lower_functions(&mut low, prog.functions());
     // 4. lower each function.
     // 5. create the lir::Program object.
     todo!()
@@ -100,8 +94,17 @@ impl Lower {
     //
     // do not call this function directly, use `fresh_inner()` or
     // `fresh_non_inner()`.
-    fn fresh_impl(&mut self, _typ: Type, _is_inner: bool) -> lir::Id {
-        todo!()
+    fn fresh_impl(&mut self, typ: Type, is_inner: bool) -> lir::Id {
+        if let Some(list) = self.fresh_vars.get(&(typ, is_inner)) {
+            if let Some(var) = list.pop() {
+                // Free var of correct type available for reuse
+                return var;
+            }
+        }
+
+        self.fresh_ctr += 1;
+        let name = (if is_inner { "_inner_" } else { "_tmp_" }).to_string() + self.fresh_ctr;
+        id(&name)
     }
 
     // generate a fresh variable of the given type (re-using a previously
@@ -123,8 +126,13 @@ impl Lower {
     // arguments can include user-defined program variables as well as variables
     // created by the `fresh()` family of functions, but only the last set are
     // considered released.
-    fn release(&mut self, _vars: &[lir::Id]) {
-        todo!()
+    fn release(&mut self, vars: &[lir::Id]) {
+        // at end of each statement, call release()
+        // eg. x = 1 + 2; x = 3 + 4;
+        // call release at end of x = 1 + 2; (uses _tmp1 to store 1+2) so _tmp1 can now store 3+4
+        for var in vars.iter() {
+            self.fresh_vars.insert(var, (**var).starts_with("_inner_"))
+        }
     }
 
     // return a fresh basic block label.
@@ -134,9 +142,13 @@ impl Lower {
     }
 
     // return the type of variable `x`.
-    fn type_of(&self, _x: &lir::Id) -> Type {
+    fn type_of(&self, x: &lir::Id) -> Type {
         // If not local var, could be function ptr, so we look up in functions
-        todo!()
+        if let Some(typ) = self.locals.get(x) {
+            typ
+        } else if let Some(typ) = self.funptrs.get(x) {
+            typ
+        }
     }
 }
 
@@ -192,6 +204,13 @@ fn lower_funptrs(low: &mut Lower, functions: &Set<Function>) {
                 ),
             );
         }
+    }
+}
+
+/// for each function in a program, lower stmts
+fn lower_functions(low: &mut Lower, functions: &Set<Function>) -> Vec<lir::Function> {
+    for function in functions.iter() {
+        // TODO: Init 
     }
 }
 
