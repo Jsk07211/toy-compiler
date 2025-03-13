@@ -10,7 +10,7 @@ use crate::{
 // SECTION: public interface
 
 /// translate a valid AST into LIR format.
-pub fn lower(prog: ast::Program<Validated>) -> Result<lir::Program, lir::LirError> {
+pub fn lower(prog: ast::Program<Validated>) -> lir::Program {
     // Initialize the lowering context
     let mut low = Lower::new();
 
@@ -21,12 +21,12 @@ pub fn lower(prog: ast::Program<Validated>) -> Result<lir::Program, lir::LirErro
     let mut functions: Map<lir::Id, lir::Function> = Map::new();
 
     for function in prog.functions() {
-        functions.insert(id(&*function.name), lower_function(&mut low, function)?);
+        functions.insert(id(&*function.name), lower_function(&mut low, function));
     }
 
     // 4. lower each function.
     // 5. create the lir::Program object.
-    lir::Program::try_new(low.funptrs, low.structs, low.externs, functions) 
+    lir::Program::try_new(low.funptrs, low.structs, low.externs, functions).unwrap()
 }
 
 // SECTION: lowering utilities
@@ -109,8 +109,8 @@ impl Lower {
         }
 
         self.fresh_ctr += 1;
-        let name = (if is_inner { "_inner_" } else { "_tmp_" }).to_string() + &self.fresh_ctr.to_string();
-        id(&name)
+        let prefix = if is_inner { "inner" } else { "tmp" };
+        id(&format!("_{prefix}_{}", self.fresh_ctr))
     }
 
     // generate a fresh variable of the given type (re-using a previously
@@ -137,7 +137,7 @@ impl Lower {
         // eg. x = 1 + 2; x = 3 + 4;
         // call release at end of x = 1 + 2; (uses _tmp1 to store 1+2) so _tmp1 can now store 3+4
         for var in vars.iter() {
-            let key = (self.type_of(var), var.starts_with("_inner_"));
+            let key = (self.type_of(var), var.starts_with("_inner"));
             if let Some(fresh_vec) = self.fresh_vars.get_mut(&key) {
                 fresh_vec.push(*var);
             }
@@ -217,9 +217,15 @@ fn lower_funptrs(low: &mut Lower, functions: &Set<Function>) {
 }
 
 /// for each function in a program, lower stmts
-fn lower_function(low: &mut Lower, function: &Function) -> Result<lir::Function, lir::LirError> {
+fn lower_function(low: &mut Lower, function: &Function) -> lir::Function {
     // Mark beginning of function
     low.emit_lbl(id("entry"));
+    low.locals = function
+        .locals()
+        .iter()
+        .map(|decl| (id(&*decl.name), decl.typ))
+        .collect();
+    // println!("Locals: {:?}", low.locals);
 
     // We do not begin in a loop, so no loop info is provided
     lower_stmts(low, &function.stmts, None);
@@ -227,11 +233,20 @@ fn lower_function(low: &mut Lower, function: &Function) -> Result<lir::Function,
     // Create blocks from tv
     let body = create_cfg(&low.const_insts, &low.tv);
 
+    // Create function
+    let func = lir::Function::try_new(
+        id(&*function.name),
+        low.prms.clone(),
+        function.rettyp,
+        low.locals.clone(),
+        body,
+    )
+    .unwrap();
+
     // Clear lower
     low.perfun_reset();
 
-    // Create function
-    lir::Function::try_new(id(&*function.name), low.prms.clone(), function.rettyp, low.locals.clone(), body)
+    func
 }
 
 fn lower_stmts(low: &mut Lower, stmts: &[Stmt], loop_info: Option<(lir::Id, lir::Id)>) {
@@ -248,7 +263,17 @@ fn lower_stmts(low: &mut Lower, stmts: &[Stmt], loop_info: Option<(lir::Id, lir:
 )]
 fn lower_stmt(low: &mut Lower, stmt: &Stmt, _loop_info: Option<(lir::Id, lir::Id)>) -> lir::Id {
     match stmt {
-        Stmt::Assign(_, _) => todo!(),
+        Stmt::Assign(lval, rval) => {
+            let lhs = match lval {
+                ast::Place::Id(identifier) => id(&*identifier),
+                ast::Place::Deref(_) => todo!(),
+                ast::Place::ArrayAccess { .. } => todo!(),
+                ast::Place::FieldAccess { .. } => todo!(),
+            };
+            let rhs = lower_exp(low, rval);
+            low.emit_inst(Inst::Copy { lhs, rhs });
+            lhs
+        }
         Stmt::Call(_) => todo!(),
         Stmt::If { .. } => todo!(),
         Stmt::While(_, _) => todo!(),
@@ -258,7 +283,7 @@ fn lower_stmt(low: &mut Lower, stmt: &Stmt, _loop_info: Option<(lir::Id, lir::Id
             let ret = lower_exp(low, e);
             low.emit_term(Terminal::Ret(ret));
             ret
-        },
+        }
     }
 }
 
@@ -268,17 +293,87 @@ fn lower_stmt(low: &mut Lower, stmt: &Stmt, _loop_info: Option<(lir::Id, lir::Id
 )]
 fn lower_exp(low: &mut Lower, e: &Exp) -> lir::Id {
     match &**e {
-        ast::ExpI::Val(_place) => todo!(),
+        ast::ExpI::Val(place) => {
+            match place {
+                ast::Place::Id(identifier) => id(&*identifier),
+                // For these cases, assign the values to a temp value and return id of tmp
+                // Eg: _tmp1 = $load y; x = $copy _tmp1;
+                ast::Place::Deref(_) => todo!(),
+                ast::Place::ArrayAccess { .. } => todo!(),
+                ast::Place::FieldAccess { .. } => todo!(),
+            }
+        }
         ast::ExpI::Num(n) => {
             let rhs = n.val();
-            let lhs = id(&rhs.to_string());
-            low.emit_inst(Inst::Const { lhs, rhs });
+            let lhs = id(&format!("_const_{}", rhs));
+            low.locals.insert(lhs, Type::int_ty());
+            low.const_insts.push(Inst::Const { lhs, rhs });
             lhs
-        },   // Numbers are constants
+        } // Numbers are constants
         ast::ExpI::Nil => todo!(),
         ast::ExpI::Select { .. } => todo!(),
         ast::ExpI::UnOp(_, _) => todo!(),
-        ast::ExpI::BinOp { .. } => todo!(),
+        ast::ExpI::BinOp { op, left, right } => {
+            let left = lower_exp(low, left);
+            let right = lower_exp(low,right);
+            let lhs;
+            let inst;
+            let typ;
+
+            match op {
+                ast::BinaryOp::Add => {
+                    typ = Type::int_ty();
+                    lhs = low.fresh_non_inner(&typ);
+                    inst = Inst::Arith {
+                        lhs,
+                        aop: lir::ArithOp::Add,
+                        left,
+                        right,
+                    };
+                }
+                ast::BinaryOp::Sub => {
+                    typ = Type::int_ty();
+                    lhs = low.fresh_non_inner(&typ);
+                    inst = Inst::Arith {
+                        lhs,
+                        aop: lir::ArithOp::Sub,
+                        left,
+                        right,
+                    };
+                }
+                ast::BinaryOp::Mul => {
+                    typ = Type::int_ty();
+                    lhs = low.fresh_non_inner(&typ);
+                    inst = Inst::Arith {
+                        lhs,
+                        aop: lir::ArithOp::Mul,
+                        left,
+                        right,
+                    };
+                }
+                ast::BinaryOp::Div => {
+                    typ = Type::int_ty();
+                    lhs = low.fresh_non_inner(&typ);
+                    inst = Inst::Arith {
+                        lhs,
+                        aop: lir::ArithOp::Div,
+                        left,
+                        right,
+                    };
+                }
+                ast::BinaryOp::And => todo!(),
+                ast::BinaryOp::Or => todo!(),
+                ast::BinaryOp::Eq => todo!(),
+                ast::BinaryOp::NotEq => todo!(),
+                ast::BinaryOp::Lt => todo!(),
+                ast::BinaryOp::Lte => todo!(),
+                ast::BinaryOp::Gt => todo!(),
+                ast::BinaryOp::Gte => todo!(),
+            }
+            low.locals.insert(lhs, typ);
+            low.emit_inst(inst);
+            lhs
+        }
         ast::ExpI::NewSingle(_) => todo!(),
         ast::ExpI::NewArray(_, _) => todo!(),
         ast::ExpI::Call(_) => todo!(),
@@ -295,7 +390,7 @@ fn lower_exp(low: &mut Lower, e: &Exp) -> lir::Id {
     dead_code,
     reason = "You haven't implemented the parts of lowering using this"
 )]
-fn create_cfg(_const_insts: &[Inst], tv: &[TvEntry]) -> Map<lir::Id, lir::Block> {
+fn create_cfg(const_insts: &[Inst], tv: &[TvEntry]) -> Map<lir::Id, lir::Block> {
     // Sentinel value for block names.  Use this for the names of the blocks we
     // don't know yet.
     let sentinel = lir::id("__SENTINEL__");
@@ -304,37 +399,43 @@ fn create_cfg(_const_insts: &[Inst], tv: &[TvEntry]) -> Map<lir::Id, lir::Block>
     // because we don't know what it will be).
     let init_block = |lbl: lir::Id| lir::Block {
         lbl,
-        insts: vec![],
+        insts: const_insts.to_vec(), // Initialise all consts first
         term: Terminal::Jump(sentinel),
     };
 
     // this will be filled in with the final CFG.
-    let cfg = Map::new();
+    let mut cfg = Map::new();
 
     // the current basic block we're creating (initialized to a fake block
     // because it has to refer to something).
-    let _bb = &mut init_block(lir::id("__SENTINEL__"));
+    let bb = &mut init_block(lir::id("__SENTINEL__"));
 
     // whether we're in the middle of a valid block.
-    let mut _in_block = false;
+    let mut in_block = false;
 
     for entry in tv {
         match entry {
-            TvEntry::Inst(_inst) if _in_block => {
-                _bb.insts.push(_inst.clone());
-            },
-            &TvEntry::Term(_term) if _in_block => {
-                _bb.term = _term;
-            },
-            &TvEntry::Label(_lbl) => {
-                assert!(!_in_block);
-                _in_block = true;
+            TvEntry::Inst(inst) if in_block => {
+                // println!("{:?}", inst);
+                bb.insts.push(inst.clone());
+            }
+            &TvEntry::Term(term) if in_block => {
+                // println!("{:?}", term);
+                bb.term = term;
+                cfg.insert(bb.lbl, bb.clone());
+            }
+            &TvEntry::Label(lbl) => {
+                assert!(!in_block);
+                in_block = true;
 
-                _bb.lbl = _lbl;
+                // println!("{:?}", lbl);
+                bb.lbl = lbl;
             }
             _ => (),
         }
     }
+
+    // println!("{:?}", cfg);
 
     // todo: find and remove unreachable blocks.
 

@@ -1,10 +1,11 @@
-// Run using cmd: cargo run --bin cflat -- -o source extern.cb
+// Run using cmd: cargo run --bin cflat -- -o lir-json extern.cb
+fn foo() -> int {
+  return 1;
+}
 
-extern print_num_num: (int) -> int;
-extern read_num: () -> int;
-
-struct bar { a: &bar, b: &&int }
-
-fn foo(x:int, y: &[&bar]) -> &int { return nil; }
-
-fn main() -> int { return 0; }
+fn main() -> int {
+  let x: int, y:int;
+  x = 2;
+  y = 4;
+  return x + y;
+}
