@@ -321,7 +321,7 @@ fn lower_exp(low: &mut Lower, e: &Exp) -> lir::Id {
 
             match op {
                 ast::UnaryOp::Neg => handle_arith(low, lir::ArithOp::Sub, lhs, rhs),
-                ast::UnaryOp::Not => todo!(),
+                ast::UnaryOp::Not => handle_cmp(low, lir::RelOp::Eq, lhs, rhs),
             }
         }
         ast::ExpI::BinOp { op, left, right } => {
@@ -335,12 +335,12 @@ fn lower_exp(low: &mut Lower, e: &Exp) -> lir::Id {
                 ast::BinaryOp::Div => handle_arith(low, lir::ArithOp::Div, lhs, rhs),
                 ast::BinaryOp::And => todo!(),
                 ast::BinaryOp::Or => todo!(),
-                ast::BinaryOp::Eq => todo!(),
-                ast::BinaryOp::NotEq => todo!(),
-                ast::BinaryOp::Lt => todo!(),
-                ast::BinaryOp::Lte => todo!(),
-                ast::BinaryOp::Gt => todo!(),
-                ast::BinaryOp::Gte => todo!(),
+                ast::BinaryOp::Eq => handle_cmp(low, lir::RelOp::Eq, lhs, rhs),
+                ast::BinaryOp::NotEq => handle_cmp(low, lir::RelOp::NotEq, lhs, rhs),
+                ast::BinaryOp::Lt => handle_cmp(low, lir::RelOp::Lt, lhs, rhs),
+                ast::BinaryOp::Lte => handle_cmp(low, lir::RelOp::Lte, lhs, rhs),
+                ast::BinaryOp::Gt => handle_cmp(low, lir::RelOp::Gt, lhs, rhs),
+                ast::BinaryOp::Gte => handle_cmp(low, lir::RelOp::Gte, lhs, rhs),
             }
         }
         ast::ExpI::NewSingle(_) => todo!(),
@@ -356,6 +356,19 @@ fn handle_arith(low: &mut Lower, aop: lir::ArithOp, left: lir::Id, right: lir::I
     low.emit_inst(Inst::Arith {
         lhs,
         aop,
+        left,
+        right,
+    });
+    lhs
+}
+
+fn handle_cmp(low: &mut Lower, rop: lir::RelOp, left: lir::Id, right: lir::Id) -> lir::Id {
+    let typ = Type::int_ty();
+    let lhs = low.fresh_non_inner(&typ);
+    low.locals.insert(lhs, typ);
+    low.emit_inst(Inst::Cmp {
+        lhs,
+        rop,
         left,
         right,
     });

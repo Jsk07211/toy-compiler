@@ -1,11 +1,4 @@
 // Run using cmd: cargo run --bin cflat -- -o lir-json extern.cb
-fn foo() -> int {
-  return 1;
-}
-
 fn main() -> int {
-  let x: int, y:int;
-  x = 2;
-  y = 4;
-  return x + y;
+    return not 0;
 }
