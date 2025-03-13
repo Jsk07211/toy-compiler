@@ -207,10 +207,10 @@ fn lower_funptrs(low: &mut Lower, functions: &Set<Function>) {
             // Only non-main functions are global function pointers
             low.funptrs.insert(
                 id(&*function.name),
-                Type::fn_ty(
+                Type::ptr_ty(Type::fn_ty(
                     function.prms().iter().map(|prm| prm.typ).collect(),
                     function.rettyp,
-                ),
+                )),
             );
         }
     }
@@ -236,7 +236,11 @@ fn lower_function(low: &mut Lower, function: &Function) -> lir::Function {
     // Create function
     let func = lir::Function::try_new(
         id(&*function.name),
-        low.prms.clone(),
+        function
+            .prms()
+            .iter()
+            .map(|decl| (id(&*decl.name), decl.typ))
+            .collect(),
         function.rettyp,
         low.locals.clone(),
         body,
@@ -310,10 +314,10 @@ fn lower_exp(low: &mut Lower, e: &Exp) -> lir::Id {
             low.const_insts.push(Inst::Const { lhs, rhs });
             lhs
         } // Numbers are constants
-        ast::ExpI::Nil => todo!(),
+        ast::ExpI::Nil => id("__NULL"),
         ast::ExpI::Select { .. } => todo!(),
         ast::ExpI::UnOp(op, right) => {
-            let lhs = id(&"_const_0");
+            let lhs = id("_const_0");
             let rhs = lower_exp(low, right);
 
             low.locals.insert(lhs, Type::int_ty());
