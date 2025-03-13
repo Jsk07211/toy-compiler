@@ -268,18 +268,37 @@ fn lower_stmts(low: &mut Lower, stmts: &[Stmt], loop_info: Option<(lir::Id, lir:
 fn lower_stmt(low: &mut Lower, stmt: &Stmt, _loop_info: Option<(lir::Id, lir::Id)>) -> lir::Id {
     match stmt {
         Stmt::Assign(lval, rval) => {
-            let lhs = match lval {
-                ast::Place::Id(identifier) => id(&*identifier),
-                ast::Place::Deref(_) => todo!(),
+            match lval {
+                ast::Place::Id(identifier) => {
+                    let lhs = id(&*identifier);
+                    let rhs = lower_exp(low, rval);
+                    low.emit_inst(Inst::Copy { lhs, rhs });
+                    lhs
+                }
+                ast::Place::Deref(exp) => {
+                    // Assigning to deref location
+                    let dst = lower_exp(low, exp);
+
+                    // Create temp operand
+                    let op = lower_exp(low, rval);
+                    let op_typ = low.type_of(&op);
+
+                    low.locals.insert(op, op_typ);
+
+                    // Store value of op into dst
+                    low.emit_inst(Inst::Store { dst, op });
+                    dst
+                }
                 ast::Place::ArrayAccess { .. } => todo!(),
                 ast::Place::FieldAccess { .. } => todo!(),
-            };
-            let rhs = lower_exp(low, rval);
-            low.emit_inst(Inst::Copy { lhs, rhs });
-            lhs
+            }
         }
         Stmt::Call(_) => todo!(),
         Stmt::If { .. } => todo!(),
+        // {
+        //     let lbl_tt = low.label();
+        //     let lbl_ff = low.label();
+        // }
         Stmt::While(_, _) => todo!(),
         Stmt::Break => todo!(),
         Stmt::Continue => todo!(),
@@ -302,7 +321,17 @@ fn lower_exp(low: &mut Lower, e: &Exp) -> lir::Id {
                 ast::Place::Id(identifier) => id(&*identifier),
                 // For these cases, assign the values to a temp value and return id of tmp
                 // Eg: _tmp1 = $load y; x = $copy _tmp1;
-                ast::Place::Deref(_) => todo!(),
+                ast::Place::Deref(exp) => {
+                    // Getting value of deref location
+                    let src = lower_exp(low, exp);
+                    let typ = low.type_of(&src);
+
+                    // Creating temp to store value at deref location
+                    let lhs = low.fresh_non_inner(&typ);
+                    low.locals.insert(lhs, typ);
+                    low.emit_inst(Inst::Load { lhs, src });
+                    lhs
+                }
                 ast::Place::ArrayAccess { .. } => todo!(),
                 ast::Place::FieldAccess { .. } => todo!(),
             }
@@ -347,8 +376,23 @@ fn lower_exp(low: &mut Lower, e: &Exp) -> lir::Id {
                 ast::BinaryOp::Gte => handle_cmp(low, lir::RelOp::Gte, lhs, rhs),
             }
         }
-        ast::ExpI::NewSingle(_) => todo!(),
-        ast::ExpI::NewArray(_, _) => todo!(),
+        ast::ExpI::NewSingle(typ) => {
+            let lhs = low.fresh_non_inner(typ);
+            low.locals.insert(lhs, *typ);
+            low.emit_inst(Inst::AllocSingle { lhs, typ: *typ });
+            lhs
+        }
+        ast::ExpI::NewArray(typ, amt) => {
+            let lhs = low.fresh_non_inner(typ);
+            let amt = lower_exp(low, amt);
+            low.locals.insert(lhs, *typ);
+            low.emit_inst(Inst::AllocArray {
+                lhs,
+                amt,
+                typ: *typ,
+            });
+            lhs
+        }
         ast::ExpI::Call(_) => todo!(),
     }
 }
