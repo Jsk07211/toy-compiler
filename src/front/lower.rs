@@ -312,55 +312,27 @@ fn lower_exp(low: &mut Lower, e: &Exp) -> lir::Id {
         } // Numbers are constants
         ast::ExpI::Nil => todo!(),
         ast::ExpI::Select { .. } => todo!(),
-        ast::ExpI::UnOp(_, _) => todo!(),
-        ast::ExpI::BinOp { op, left, right } => {
-            let left = lower_exp(low, left);
-            let right = lower_exp(low,right);
-            let lhs;
-            let inst;
-            let typ;
+        ast::ExpI::UnOp(op, right) => {
+            let lhs = id(&"_const_0");
+            let rhs = lower_exp(low, right);
+
+            low.locals.insert(lhs, Type::int_ty());
+            low.const_insts.push(Inst::Const { lhs, rhs: 0 });
 
             match op {
-                ast::BinaryOp::Add => {
-                    typ = Type::int_ty();
-                    lhs = low.fresh_non_inner(&typ);
-                    inst = Inst::Arith {
-                        lhs,
-                        aop: lir::ArithOp::Add,
-                        left,
-                        right,
-                    };
-                }
-                ast::BinaryOp::Sub => {
-                    typ = Type::int_ty();
-                    lhs = low.fresh_non_inner(&typ);
-                    inst = Inst::Arith {
-                        lhs,
-                        aop: lir::ArithOp::Sub,
-                        left,
-                        right,
-                    };
-                }
-                ast::BinaryOp::Mul => {
-                    typ = Type::int_ty();
-                    lhs = low.fresh_non_inner(&typ);
-                    inst = Inst::Arith {
-                        lhs,
-                        aop: lir::ArithOp::Mul,
-                        left,
-                        right,
-                    };
-                }
-                ast::BinaryOp::Div => {
-                    typ = Type::int_ty();
-                    lhs = low.fresh_non_inner(&typ);
-                    inst = Inst::Arith {
-                        lhs,
-                        aop: lir::ArithOp::Div,
-                        left,
-                        right,
-                    };
-                }
+                ast::UnaryOp::Neg => handle_arith(low, lir::ArithOp::Sub, lhs, rhs),
+                ast::UnaryOp::Not => todo!(),
+            }
+        }
+        ast::ExpI::BinOp { op, left, right } => {
+            let lhs = lower_exp(low, left);
+            let rhs = lower_exp(low, right);
+
+            match op {
+                ast::BinaryOp::Add => handle_arith(low, lir::ArithOp::Add, lhs, rhs),
+                ast::BinaryOp::Sub => handle_arith(low, lir::ArithOp::Sub, lhs, rhs),
+                ast::BinaryOp::Mul => handle_arith(low, lir::ArithOp::Mul, lhs, rhs),
+                ast::BinaryOp::Div => handle_arith(low, lir::ArithOp::Div, lhs, rhs),
                 ast::BinaryOp::And => todo!(),
                 ast::BinaryOp::Or => todo!(),
                 ast::BinaryOp::Eq => todo!(),
@@ -370,14 +342,24 @@ fn lower_exp(low: &mut Lower, e: &Exp) -> lir::Id {
                 ast::BinaryOp::Gt => todo!(),
                 ast::BinaryOp::Gte => todo!(),
             }
-            low.locals.insert(lhs, typ);
-            low.emit_inst(inst);
-            lhs
         }
         ast::ExpI::NewSingle(_) => todo!(),
         ast::ExpI::NewArray(_, _) => todo!(),
         ast::ExpI::Call(_) => todo!(),
     }
+}
+
+fn handle_arith(low: &mut Lower, aop: lir::ArithOp, left: lir::Id, right: lir::Id) -> lir::Id {
+    let typ = Type::int_ty();
+    let lhs = low.fresh_non_inner(&typ);
+    low.locals.insert(lhs, typ);
+    low.emit_inst(Inst::Arith {
+        lhs,
+        aop,
+        left,
+        right,
+    });
+    lhs
 }
 
 // Convert the translation vector to a CFG by recognizing each block.
