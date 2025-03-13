@@ -289,7 +289,26 @@ fn lower_stmt(low: &mut Lower, stmt: &Stmt, _loop_info: Option<(lir::Id, lir::Id
                     low.emit_inst(Inst::Store { dst, op });
                     dst
                 }
-                ast::Place::ArrayAccess { .. } => todo!(),
+                ast::Place::ArrayAccess { array, idx } => {
+                    // Writing to array location
+                    // Calculate the pointer to the element
+                    // let dst = lower_exp(low, array);
+                    // let dst_typ = low.type_of(&dst);
+                    // let elp = low.fresh_inner(&dst_typ);
+                    // let offset = lower_exp(low, idx);
+                    // let offset_typ = low.type_of(&offset);
+
+                    // low.locals.insert(elp, dst_typ);
+                    // low.locals.insert(offset, offset_typ);
+                    // low.emit_inst(Inst::Gep { lhs: elp, src: dst, idx: offset, checked: true });
+
+                    // // Get value to load into array location
+                    // let op = lower_exp(low, rval);
+                    // low.emit_inst(Inst::Store { dst: elp, op });
+                    // elp
+
+                    todo!()
+                }
                 ast::Place::FieldAccess { .. } => todo!(),
             }
         }
@@ -332,7 +351,22 @@ fn lower_exp(low: &mut Lower, e: &Exp) -> lir::Id {
                     low.emit_inst(Inst::Load { lhs, src });
                     lhs
                 }
-                ast::Place::ArrayAccess { .. } => todo!(),
+                ast::Place::ArrayAccess { array, idx } => {
+                    // Reading from array location
+                    // Calculate the pointer to the element
+                    // let src = lower_exp(low, array);
+                    // let src_typ = low.type_of(&src);
+                    // let elp = low.fresh_inner(&src_typ);
+                    // let offset = lower_exp(low, idx);
+                    // let offset_typ = low.type_of(&offset);
+
+                    // low.locals.insert(elp, src_typ);
+                    // low.locals.insert(offset, offset_typ);
+                    // low.emit_inst(Inst::Gep { lhs: elp, src, idx: offset, checked: true });
+
+                    // elp
+                    todo!()
+                }
                 ast::Place::FieldAccess { .. } => todo!(),
             }
         }
