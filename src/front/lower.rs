@@ -137,9 +137,18 @@ impl Lower {
         // eg. x = 1 + 2; x = 3 + 4;
         // call release at end of x = 1 + 2; (uses _tmp1 to 1+2) so _tmp1 can now store 3+4
         for var in vars.iter() {
+            if !var.starts_with("_tmp") && !var.starts_with("_inner") {
+                // User-defined functions are not added to the map
+                // Const vars will be reused in a function and should not be released
+                continue;
+            }
+
             let key = (self.type_of(var), var.starts_with("_inner"));
             if let Some(fresh_vec) = self.fresh_vars.get_mut(&key) {
                 fresh_vec.push(*var);
+            } else {
+                let fresh_vec = vec![*var];
+                self.fresh_vars.insert(key, fresh_vec);
             }
         }
     }
@@ -266,7 +275,7 @@ fn lower_stmts(low: &mut Lower, stmts: &[Stmt], loop_info: Option<(lir::Id, lir:
     reason = "You haven't implemented the parts of lowering using this"
 )]
 fn lower_stmt(low: &mut Lower, stmt: &Stmt, _loop_info: Option<(lir::Id, lir::Id)>) -> lir::Id {
-    match stmt {
+    let res = match stmt {
         Stmt::Assign(lval, rval) => {
             match lval {
                 ast::Place::Id(identifier) => {
@@ -330,6 +339,7 @@ fn lower_stmt(low: &mut Lower, stmt: &Stmt, _loop_info: Option<(lir::Id, lir::Id
                     let fld = id(&*field);
                     let fld_type = *low.structs.get(&sid).unwrap().get(&fld).unwrap();
 
+                    // Get element pointer
                     let elp_type = Type::ptr_ty(fld_type);
                     let elp = low.fresh_inner(&elp_type);
 
@@ -364,7 +374,10 @@ fn lower_stmt(low: &mut Lower, stmt: &Stmt, _loop_info: Option<(lir::Id, lir::Id
             low.emit_term(Terminal::Ret(ret));
             ret
         }
-    }
+    };
+    // let locals = low.locals.keys().map(|id| *id).collect::<Vec<lir::Id>>();
+    low.release(&low.locals.keys().map(|id| *id).collect::<Vec<lir::Id>>());
+    res
 }
 
 #[allow(
@@ -397,8 +410,9 @@ fn lower_exp(low: &mut Lower, e: &Exp) -> lir::Id {
 
                     // Get type of array element
                     let elem_type = src_type.deref_ty().unwrap();
-                    let elp_type = Type::ptr_ty(elem_type);
 
+                    // Get element pointer
+                    let elp_type = Type::ptr_ty(elem_type);
                     let elp = low.fresh_inner(&elp_type);
 
                     // Contains element referenced by pointer
@@ -434,6 +448,7 @@ fn lower_exp(low: &mut Lower, e: &Exp) -> lir::Id {
                     let fld = id(&*field);
                     let fld_type = *low.structs.get(&sid).unwrap().get(&fld).unwrap();
 
+                    // Get element pointer
                     let elp_type = Type::ptr_ty(fld_type);
                     let elp = low.fresh_inner(&elp_type);
 

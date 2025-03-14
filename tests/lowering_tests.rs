@@ -1205,3 +1205,22 @@ fn main() -> int {
         Ok((8, vec![6, 5, 4, 3, 2, 1, 2, 3, 2, 1, 4, 3, 2, 1, 2]))
     );
 }
+
+#[test]
+fn hehe() {
+    assert_eq!(
+        lower_and_run(
+            "struct a {
+    x: int
+}
+
+fn main() -> int {
+    let y: &a;
+    y = new a;
+    y.x = 5;
+    return y.x;
+}"
+        ),
+        Ok(5)
+    );
+}
