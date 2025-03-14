@@ -217,7 +217,7 @@ fn lower_externs(low: &mut Lower, decls: &Set<Decl>) {
 /// global function pointers (one per function, except main)
 fn lower_funptrs(low: &mut Lower, functions: &Set<Function>) {
     for function in functions.iter() {
-        if *function.name != "main".to_string() {
+        if &*function.name != "main" {
             // Only non-main functions are global function pointers
             low.funptrs.insert(
                 id(&*function.name),
@@ -279,7 +279,7 @@ fn lower_stmts(low: &mut Lower, stmts: &[Stmt], loop_info: Option<(lir::Id, lir:
     dead_code,
     reason = "You haven't implemented the parts of lowering using this"
 )]
-fn lower_stmt(low: &mut Lower, stmt: &Stmt, _loop_info: Option<(lir::Id, lir::Id)>) -> lir::Id {
+fn lower_stmt(low: &mut Lower, stmt: &Stmt, loop_info: Option<(lir::Id, lir::Id)>) -> lir::Id {
     let res = match stmt {
         Stmt::Assign(lval, rval) => {
             match lval {
@@ -383,11 +383,33 @@ fn lower_stmt(low: &mut Lower, stmt: &Stmt, _loop_info: Option<(lir::Id, lir::Id
 
             lhs.unwrap()
         }
-        Stmt::If { .. } => todo!(),
-        // {
-        //     let lbl_tt = low.label();
-        //     let lbl_ff = low.label();
-        // }
+        Stmt::If { guard, tt, ff } => {
+            let guard = lower_exp(low, guard);
+            let lbl_tt = low.label();
+            let lbl_ff = low.label();
+
+            low.emit_term(Terminal::Branch {
+                guard,
+                tt: lbl_tt,
+                ff: lbl_ff,
+            });
+
+            // TODO: Figure out how to check if tt diverges
+            low.emit_lbl(lbl_tt);
+            // TODO: Figure out loop_info
+            lower_stmts(low, tt, loop_info);
+
+            // TODO: Figure out how to check if ff diverges
+            low.emit_lbl(lbl_ff);
+            // TODO: Figure out loop_info
+            lower_stmts(low, ff, loop_info);
+
+            let lbl_join = low.label();
+            low.emit_term(Terminal::Jump(lbl_join));
+            low.emit_lbl(lbl_join);
+
+            lbl_join
+        }
         Stmt::While(_, _) => todo!(),
         Stmt::Break => todo!(),
         Stmt::Continue => todo!(),
