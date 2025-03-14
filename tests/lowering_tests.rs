@@ -1210,17 +1210,16 @@ fn main() -> int {
 fn hehe() {
     assert_eq!(
         lower_and_run(
-            "struct a {
-    x: int
-}
-
+            r"
 fn main() -> int {
-    let y: &a;
-    y = new a;
-    y.x = 5;
-    return y.x;
-}"
+let x: [int];
+x = [int; 5];
+x[3] = 1;
+x[4] = 2;
+return x[3] + x[4];
+}
+"
         ),
-        Ok(5)
+        Ok(3)
     );
 }

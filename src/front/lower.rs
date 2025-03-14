@@ -375,8 +375,7 @@ fn lower_stmt(low: &mut Lower, stmt: &Stmt, _loop_info: Option<(lir::Id, lir::Id
             ret
         }
     };
-    // let locals = low.locals.keys().map(|id| *id).collect::<Vec<lir::Id>>();
-    low.release(&low.locals.keys().map(|id| *id).collect::<Vec<lir::Id>>());
+    // low.release(&low.locals.keys().map(|id| *id).collect::<Vec<lir::Id>>());
     res
 }
 

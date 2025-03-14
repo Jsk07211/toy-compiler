@@ -1,11 +1,8 @@
 // Run using cmd: cargo run --bin cflat -- -o lir-json extern.cb
-struct a {
-    x: int
-}
-
 fn main() -> int {
-    let y: &a;
-    y = new a;
-    y.x = 5;
-    return y.x;
+    let x: [int];
+    x = [int; 5];
+    x[3] = 1;
+    x[4] = 2;
+    return x[3] + x[4];
 }
