@@ -288,6 +288,7 @@ fn lower_stmt(low: &mut Lower, stmt: &Stmt, loop_info: Option<(lir::Id, lir::Id)
                     let rhs = lower_exp(low, rval);
 
                     low.emit_inst(Inst::Copy { lhs, rhs });
+
                     lhs
                 }
                 ast::Place::Deref(exp) => {
@@ -299,6 +300,7 @@ fn lower_stmt(low: &mut Lower, stmt: &Stmt, loop_info: Option<(lir::Id, lir::Id)
 
                     // Store value of op into dst
                     low.emit_inst(Inst::Store { dst, op });
+
                     dst
                 }
                 ast::Place::ArrayAccess { array, idx } => {
@@ -395,35 +397,41 @@ fn lower_stmt(low: &mut Lower, stmt: &Stmt, loop_info: Option<(lir::Id, lir::Id)
                 ff: lbl_ff,
             });
 
+            // Check if branches diverge
             let tt_diverge = is_divergent(tt);
             let ff_diverge = is_divergent(ff);
 
-            // TODO: Figure out how to check if tt diverges
-            // Check if tt.contains(Return)? Huh
             low.emit_lbl(lbl_tt);
-            // TODO: Figure out loop_info
             lower_stmts(low, tt, loop_info);
 
             if !tt_diverge {
+                // Does not diverge; generate jump to join
                 low.emit_term(Terminal::Jump(lbl_join));
             }
 
-            // TODO: Figure out how to check if ff diverges
             low.emit_lbl(lbl_ff);
-            // TODO: Figure out loop_info
             lower_stmts(low, ff, loop_info);
 
             if !ff_diverge {
+                // Does not diverge; generate jump to join
                 low.emit_term(Terminal::Jump(lbl_join));
             }
 
             if !tt_diverge || !ff_diverge {
+                // At least one branch jumps to join; generate join label
                 low.emit_lbl(lbl_join);
             }
 
             lbl_join
         }
-        Stmt::While(_, _) => todo!(),
+        Stmt::While(_, _) => {
+            // let cond = lower_exp(low, cond);
+            // let lbl_head = low.label();
+            // let lbl_exit = low.label();
+
+            // let body_diverges = is_divergent(body);
+            todo!()
+        }
         Stmt::Break => todo!(),
         Stmt::Continue => todo!(),
         Stmt::Return(e) => {
@@ -562,7 +570,12 @@ fn lower_exp(low: &mut Lower, e: &Exp) -> lir::Id {
             lhs
         } // Numbers are constants
         ast::ExpI::Nil => id("__NULL"),
-        ast::ExpI::Select { .. } => todo!(),
+        ast::ExpI::Select { guard, tt, ff } => {
+            let guard = lower_exp(low, guard);
+            let tt = lower_exp(low, tt);
+            let ff = lower_exp(low, ff);
+            handle_select(low, guard, tt, ff)
+        }
         ast::ExpI::UnOp(op, right) => {
             let lhs = id("_const_0");
             let rhs = lower_exp(low, right);
@@ -584,8 +597,12 @@ fn lower_exp(low: &mut Lower, e: &Exp) -> lir::Id {
                 ast::BinaryOp::Sub => handle_arith(low, lir::ArithOp::Sub, lhs, rhs),
                 ast::BinaryOp::Mul => handle_arith(low, lir::ArithOp::Mul, lhs, rhs),
                 ast::BinaryOp::Div => handle_arith(low, lir::ArithOp::Div, lhs, rhs),
-                ast::BinaryOp::And => todo!(),
-                ast::BinaryOp::Or => todo!(),
+                ast::BinaryOp::And => {
+                    let ff = id("_const_0");
+                    low.locals.insert(ff, Type::int_ty());
+                    handle_select(low, lhs, rhs, ff)
+                }
+                ast::BinaryOp::Or => handle_select(low, lhs, lhs, rhs),
                 ast::BinaryOp::Eq => handle_cmp(low, lir::RelOp::Eq, lhs, rhs),
                 ast::BinaryOp::NotEq => handle_cmp(low, lir::RelOp::NotEq, lhs, rhs),
                 ast::BinaryOp::Lt => handle_cmp(low, lir::RelOp::Lt, lhs, rhs),
@@ -631,6 +648,39 @@ fn lower_exp(low: &mut Lower, e: &Exp) -> lir::Id {
             lhs.unwrap()
         }
     }
+}
+
+/// Selects do not have diverging branches
+fn handle_select(low: &mut Lower, guard: lir::Id, tt: lir::Id, ff: lir::Id) -> lir::Id {
+    let lbl_tt = low.label();
+    let lbl_ff = low.label();
+    let lbl_join = low.label();
+
+    low.emit_term(Terminal::Branch {
+        guard,
+        tt: lbl_tt,
+        ff: lbl_ff,
+    });
+
+    // Temp for retval of both branches (both branches should have same type)
+    let branch_typ = low.type_of(&tt);
+    let lhs = low.fresh_non_inner(&branch_typ);
+    low.locals.insert(lhs, branch_typ);
+
+    // True branch block
+    low.emit_lbl(lbl_tt);
+
+    low.emit_inst(Inst::Copy { lhs, rhs: tt });
+    low.emit_term(Terminal::Jump(lbl_join));
+
+    // False branch block
+    low.emit_lbl(lbl_ff);
+    low.emit_inst(Inst::Copy { lhs, rhs: ff });
+    low.emit_term(Terminal::Jump(lbl_join));
+
+    low.emit_lbl(lbl_join);
+
+    lhs
 }
 
 fn handle_arith(low: &mut Lower, aop: lir::ArithOp, left: lir::Id, right: lir::Id) -> lir::Id {
@@ -693,7 +743,7 @@ fn create_cfg(const_insts: &[Inst], tv: &[TvEntry]) -> Map<lir::Id, lir::Block> 
     let mut in_block = false;
 
     for entry in tv {
-        println!("bb: {bb:?}, stmt: {entry:?}");
+        // println!("bb: {bb:?}, stmt: {entry:?}");
         match entry {
             TvEntry::Inst(inst) if in_block => {
                 // Terminal has not been reached, can continue adding
