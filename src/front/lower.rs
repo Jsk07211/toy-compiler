@@ -662,9 +662,10 @@ fn create_cfg(const_insts: &[Inst], tv: &[TvEntry]) -> Map<lir::Id, lir::Block> 
     let mut in_block = false;
 
     for entry in tv {
-        println!("{entry:?}");
+        println!("bb: {bb:?}, stmt: {entry:?}");
         match entry {
             TvEntry::Inst(inst) if in_block => {
+                // Terminal has not been reached, can continue adding
                 bb.insts.push(inst.clone());
             }
             &TvEntry::Term(term) if in_block => {
@@ -672,6 +673,7 @@ fn create_cfg(const_insts: &[Inst], tv: &[TvEntry]) -> Map<lir::Id, lir::Block> 
                 bb.term = term;
                 cfg.insert(bb.lbl, bb.clone());
 
+                // Clear out old instructions from previous block
                 bb.insts.clear();
             }
             &TvEntry::Label(lbl) => {
