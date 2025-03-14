@@ -1211,15 +1211,17 @@ fn hehe() {
     assert_eq!(
         lower_and_run(
             r"
+fn a() -> int {
+    return 5;
+}
+
 fn main() -> int {
-let x: [int];
-x = [int; 5];
-x[3] = 1;
-x[4] = 2;
-return x[3] + x[4];
+    let x: int;
+    x = a();
+    return x;
 }
 "
         ),
-        Ok(3)
+        Ok(5)
     );
 }

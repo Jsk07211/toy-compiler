@@ -145,7 +145,10 @@ impl Lower {
 
             let key = (self.type_of(var), var.starts_with("_inner"));
             if let Some(fresh_vec) = self.fresh_vars.get_mut(&key) {
-                fresh_vec.push(*var);
+                if !fresh_vec.contains(var) {
+                    // Only add if var has not been released yet
+                    fresh_vec.push(*var);
+                }
             } else {
                 let fresh_vec = vec![*var];
                 self.fresh_vars.insert(key, fresh_vec);
@@ -164,8 +167,10 @@ impl Lower {
         // If not local var, could be function ptr, so we look up in functions
         if let Some(typ) = self.locals.get(x) {
             *typ
+        } else if let Some(typ) = self.funptrs.get(x) {
+            *typ
         } else {
-            *self.funptrs.get(x).unwrap()
+            *self.externs.get(x).unwrap()
         }
     }
 }
@@ -360,7 +365,24 @@ fn lower_stmt(low: &mut Lower, stmt: &Stmt, _loop_info: Option<(lir::Id, lir::Id
                 }
             }
         }
-        Stmt::Call(_) => todo!(),
+        Stmt::Call(func) => {
+            let callee = lower_exp(low, &func.callee);
+            let args = func.args.iter().map(|arg| lower_exp(low, arg)).collect();
+
+            // Contains return value of function call
+            let mut rettyp = low.type_of(&callee);
+
+            if rettyp.is_ptr() {
+                // Only funptrs need to be deref
+                rettyp = rettyp.deref_ty().unwrap();
+            }
+
+            let lhs = Some(low.fresh_non_inner(&rettyp.ret_ty().unwrap()));
+
+            low.emit_inst(Inst::Call { lhs, callee, args });
+
+            lhs.unwrap()
+        }
         Stmt::If { .. } => todo!(),
         // {
         //     let lbl_tt = low.label();
@@ -375,7 +397,15 @@ fn lower_stmt(low: &mut Lower, stmt: &Stmt, _loop_info: Option<(lir::Id, lir::Id
             ret
         }
     };
-    // low.release(&low.locals.keys().map(|id| *id).collect::<Vec<lir::Id>>());
+
+    let to_free = &low
+        .locals
+        .keys()
+        // .filter(|&id| id.ne(&res)) // Avoid reusing var with retval -- DO I NEED THIS THOUGH
+        .map(|id| *id)
+        .collect::<Vec<lir::Id>>();
+    low.release(to_free);
+
     res
 }
 
@@ -527,7 +557,24 @@ fn lower_exp(low: &mut Lower, e: &Exp) -> lir::Id {
             });
             lhs
         }
-        ast::ExpI::Call(_) => todo!(),
+        ast::ExpI::Call(func) => {
+            let callee = lower_exp(low, &func.callee);
+            let args = func.args.iter().map(|arg| lower_exp(low, arg)).collect();
+
+            // Contains return value of function call
+            let mut rettyp = low.type_of(&callee);
+
+            if rettyp.is_ptr() {
+                // Only funptrs need to be deref
+                rettyp = rettyp.deref_ty().unwrap();
+            }
+
+            let lhs = Some(low.fresh_non_inner(&rettyp.ret_ty().unwrap()));
+
+            low.emit_inst(Inst::Call { lhs, callee, args });
+
+            lhs.unwrap()
+        }
     }
 }
 
