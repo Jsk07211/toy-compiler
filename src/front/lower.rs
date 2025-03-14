@@ -387,6 +387,7 @@ fn lower_stmt(low: &mut Lower, stmt: &Stmt, loop_info: Option<(lir::Id, lir::Id)
             let guard = lower_exp(low, guard);
             let lbl_tt = low.label();
             let lbl_ff = low.label();
+            let lbl_join = low.label();
 
             low.emit_term(Terminal::Branch {
                 guard,
@@ -395,17 +396,18 @@ fn lower_stmt(low: &mut Lower, stmt: &Stmt, loop_info: Option<(lir::Id, lir::Id)
             });
 
             // TODO: Figure out how to check if tt diverges
+            // Check if tt.contains(Return)? Huh
             low.emit_lbl(lbl_tt);
             // TODO: Figure out loop_info
             lower_stmts(low, tt, loop_info);
+            low.emit_term(Terminal::Jump(lbl_join));
 
             // TODO: Figure out how to check if ff diverges
             low.emit_lbl(lbl_ff);
             // TODO: Figure out loop_info
             lower_stmts(low, ff, loop_info);
-
-            let lbl_join = low.label();
             low.emit_term(Terminal::Jump(lbl_join));
+
             low.emit_lbl(lbl_join);
 
             lbl_join
@@ -660,21 +662,22 @@ fn create_cfg(const_insts: &[Inst], tv: &[TvEntry]) -> Map<lir::Id, lir::Block> 
     let mut in_block = false;
 
     for entry in tv {
+        println!("{entry:?}");
         match entry {
             TvEntry::Inst(inst) if in_block => {
-                // println!("{:?}", inst);
                 bb.insts.push(inst.clone());
             }
             &TvEntry::Term(term) if in_block => {
-                // println!("{:?}", term);
+                in_block = false;
                 bb.term = term;
                 cfg.insert(bb.lbl, bb.clone());
+
+                bb.insts.clear();
             }
             &TvEntry::Label(lbl) => {
                 assert!(!in_block);
                 in_block = true;
 
-                // println!("{:?}", lbl);
                 bb.lbl = lbl;
             }
             _ => (),

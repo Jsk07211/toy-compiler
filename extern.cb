@@ -1,10 +1,6 @@
 // Run using cmd: cargo run --bin cflat -- -o lir-json extern.cb
-fn a() -> int {
-    return 5;
-}
-
 fn main() -> int {
-    let x: int;
-    x = a();
-    return x;
+  let x: int;
+  if 1 { x = 3; }
+  return x;
 }
