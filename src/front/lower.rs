@@ -135,7 +135,7 @@ impl Lower {
     fn release(&mut self, vars: &[lir::Id]) {
         // at end of each statement, call release()
         // eg. x = 1 + 2; x = 3 + 4;
-        // call release at end of x = 1 + 2; (uses _tmp1 to store 1+2) so _tmp1 can now store 3+4
+        // call release at end of x = 1 + 2; (uses _tmp1 to 1+2) so _tmp1 can now store 3+4
         for var in vars.iter() {
             let key = (self.type_of(var), var.starts_with("_inner"));
             if let Some(fresh_vec) = self.fresh_vars.get_mut(&key) {
@@ -278,12 +278,13 @@ fn lower_stmt(low: &mut Lower, stmt: &Stmt, _loop_info: Option<(lir::Id, lir::Id
                 ast::Place::Deref(exp) => {
                     // Assigning to deref location
                     let dst = lower_exp(low, exp);
+                    let dst_typ = low.type_of(&dst);
 
                     // Create temp operand
                     let op = lower_exp(low, rval);
-                    let op_typ = low.type_of(&op);
 
-                    low.locals.insert(op, op_typ);
+                    // What we load into deref loc should be of same type
+                    // assert!(dst_typ.deref_ty().unwrap() == low.type_of(&op));
 
                     // Store value of op into dst
                     low.emit_inst(Inst::Store { dst, op });
@@ -291,23 +292,35 @@ fn lower_stmt(low: &mut Lower, stmt: &Stmt, _loop_info: Option<(lir::Id, lir::Id
                 }
                 ast::Place::ArrayAccess { array, idx } => {
                     // Writing to array location
+                    // Pointer arithmetic operation
+                    let idx = lower_exp(low, idx);
+                    let idx_typ = low.type_of(&idx);
+                    assert!(idx_typ == Type::int_ty());
+
                     // Calculate the pointer to the element
-                    // let dst = lower_exp(low, array);
-                    // let dst_typ = low.type_of(&dst);
-                    // let elp = low.fresh_inner(&dst_typ);
-                    // let offset = lower_exp(low, idx);
-                    // let offset_typ = low.type_of(&offset);
+                    let dst = lower_exp(low, array);
+                    let dst_type = low.type_of(&dst);
+                    let src_type = dst_type.deref_ty().unwrap();
+                    let elp_type = Type::ptr_ty(src_type);
+                    let elp = low.fresh_inner(&elp_type);
 
-                    // low.locals.insert(elp, dst_typ);
-                    // low.locals.insert(offset, offset_typ);
-                    // low.emit_inst(Inst::Gep { lhs: elp, src: dst, idx: offset, checked: true });
+                    // Create temp operand
+                    let op = lower_exp(low, rval);
 
-                    // // Get value to load into array location
-                    // let op = lower_exp(low, rval);
-                    // low.emit_inst(Inst::Store { dst: elp, op });
-                    // elp
+                    // What we load into deref loc should be of same type
+                    // assert!(src_type == low.type_of(&op));
 
-                    todo!()
+                    low.locals.insert(elp, elp_type);
+
+                    low.emit_inst(Inst::Gep {
+                        lhs: elp,
+                        src: dst,
+                        idx,
+                        checked: true,
+                    });
+                    low.emit_inst(Inst::Store { dst: elp, op });
+
+                    elp
                 }
                 ast::Place::FieldAccess { .. } => todo!(),
             }
@@ -353,19 +366,32 @@ fn lower_exp(low: &mut Lower, e: &Exp) -> lir::Id {
                 }
                 ast::Place::ArrayAccess { array, idx } => {
                     // Reading from array location
+                    // Pointer arithmetic operation
+                    let idx = lower_exp(low, idx);
+                    let idx_typ = low.type_of(&idx);
+                    assert!(idx_typ == Type::int_ty());
+
                     // Calculate the pointer to the element
-                    // let src = lower_exp(low, array);
-                    // let src_typ = low.type_of(&src);
-                    // let elp = low.fresh_inner(&src_typ);
-                    // let offset = lower_exp(low, idx);
-                    // let offset_typ = low.type_of(&offset);
+                    let src = lower_exp(low, array);
+                    let src_type = low.type_of(&src);
+                    let dst_type = src_type.deref_ty().unwrap();
+                    let elp_type = Type::ptr_ty(dst_type);
 
-                    // low.locals.insert(elp, src_typ);
-                    // low.locals.insert(offset, offset_typ);
-                    // low.emit_inst(Inst::Gep { lhs: elp, src, idx: offset, checked: true });
+                    let elp = low.fresh_inner(&elp_type);
+                    let lhs = low.fresh_non_inner(&dst_type);
 
-                    // elp
-                    todo!()
+                    low.locals.insert(elp, elp_type);
+                    low.locals.insert(lhs, dst_type);
+
+                    low.emit_inst(Inst::Gep {
+                        lhs: elp,
+                        src,
+                        idx,
+                        checked: true,
+                    });
+                    low.emit_inst(Inst::Load { lhs, src: elp });
+
+                    lhs
                 }
                 ast::Place::FieldAccess { .. } => todo!(),
             }
