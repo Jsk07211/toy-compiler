@@ -489,18 +489,21 @@ fn lower_exp(low: &mut Lower, e: &Exp) -> lir::Id {
             }
         }
         ast::ExpI::NewSingle(typ) => {
-            let typ = Type::ptr_ty(*typ);
-            let lhs = low.fresh_non_inner(&typ);
-            low.locals.insert(lhs, typ);
-            low.emit_inst(Inst::AllocSingle { lhs, typ });
+            let lhs_typ = Type::ptr_ty(*typ);
+            let lhs = low.fresh_non_inner(&lhs_typ);
+            low.locals.insert(lhs, lhs_typ);
+            low.emit_inst(Inst::AllocSingle { lhs, typ: *typ });
             lhs
         }
         ast::ExpI::NewArray(typ, amt) => {
-            let typ = Type::array_ty(*typ);
-            let lhs = low.fresh_non_inner(&typ);
+            let lhs = low.fresh_non_inner(typ);
             let amt = lower_exp(low, amt);
-            low.locals.insert(lhs, typ);
-            low.emit_inst(Inst::AllocArray { lhs, amt, typ: typ });
+            low.locals.insert(lhs, *typ);
+            low.emit_inst(Inst::AllocArray {
+                lhs,
+                amt,
+                typ: *typ,
+            });
             lhs
         }
         ast::ExpI::Call(_) => todo!(),
