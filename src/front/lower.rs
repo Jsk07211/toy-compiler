@@ -424,13 +424,33 @@ fn lower_stmt(low: &mut Lower, stmt: &Stmt, loop_info: Option<(lir::Id, lir::Id)
 
             lbl_join
         }
-        Stmt::While(_, _) => {
-            // let cond = lower_exp(low, cond);
-            // let lbl_head = low.label();
-            // let lbl_exit = low.label();
+        Stmt::While(guard, body) => {
+            let lbl_head = low.label();
+            let lbl_body = low.label();
+            let lbl_exit = low.label();
 
-            // let body_diverges = is_divergent(body);
-            todo!()
+            low.emit_term(Terminal::Jump(lbl_head));
+            low.emit_lbl(lbl_head);
+
+            let guard = lower_exp(low, guard);
+
+            low.emit_term(Terminal::Branch {
+                guard,
+                tt: lbl_body,
+                ff: lbl_exit,
+            });
+
+            let body_diverges = is_divergent(body);
+            low.emit_lbl(lbl_body);
+            lower_stmts(low, body, Some((lbl_head, lbl_exit)));
+
+            if !body_diverges {
+                low.emit_term(Terminal::Jump(lbl_head));
+            }
+
+            low.emit_lbl(lbl_exit);
+
+            lbl_exit
         }
         Stmt::Break => todo!(),
         Stmt::Continue => todo!(),
@@ -472,10 +492,6 @@ fn is_divergent(stmts: &[Stmt]) -> bool {
     diverges
 }
 
-#[allow(
-    dead_code,
-    reason = "You haven't implemented the parts of lowering using this"
-)]
 fn lower_exp(low: &mut Lower, e: &Exp) -> lir::Id {
     match &**e {
         ast::ExpI::Val(place) => {
@@ -650,7 +666,10 @@ fn lower_exp(low: &mut Lower, e: &Exp) -> lir::Id {
     }
 }
 
-/// Selects do not have diverging branches
+/// Generates instructions for select-like operations.
+/// This function does not handle for diverging branches.
+///
+/// Returns id of tmp that holds the result of select
 fn handle_select(low: &mut Lower, guard: lir::Id, tt: lir::Id, ff: lir::Id) -> lir::Id {
     let lbl_tt = low.label();
     let lbl_ff = low.label();
@@ -683,6 +702,9 @@ fn handle_select(low: &mut Lower, guard: lir::Id, tt: lir::Id, ff: lir::Id) -> l
     lhs
 }
 
+/// Generates instructions for arithmetic operations
+///
+/// Returns id of tmp that holds the result of the arith
 fn handle_arith(low: &mut Lower, aop: lir::ArithOp, left: lir::Id, right: lir::Id) -> lir::Id {
     let typ = Type::int_ty();
     let lhs = low.fresh_non_inner(&typ);
@@ -696,6 +718,9 @@ fn handle_arith(low: &mut Lower, aop: lir::ArithOp, left: lir::Id, right: lir::I
     lhs
 }
 
+/// Generates instructions for comparator operations
+///
+/// Returns id of tmp that holds the result of the comparison
 fn handle_cmp(low: &mut Lower, rop: lir::RelOp, left: lir::Id, right: lir::Id) -> lir::Id {
     let typ = Type::int_ty();
     let lhs = low.fresh_non_inner(&typ);
@@ -709,16 +734,12 @@ fn handle_cmp(low: &mut Lower, rop: lir::RelOp, left: lir::Id, right: lir::Id) -
     lhs
 }
 
-// Convert the translation vector to a CFG by recognizing each block.
-//
-// Parameters:
-//
-// const_insts: Instructions to initialize the locals for constants.
-// tv: The translation vector for the whole function.
-#[allow(
-    dead_code,
-    reason = "You haven't implemented the parts of lowering using this"
-)]
+/// Convert the translation vector to a CFG by recognizing each block.
+///
+/// Parameters:
+///
+/// const_insts: Instructions to initialize the locals for constants.
+/// tv: The translation vector for the whole function.
 fn create_cfg(const_insts: &[Inst], tv: &[TvEntry]) -> Map<lir::Id, lir::Block> {
     // Sentinel value for block names.  Use this for the names of the blocks we
     // don't know yet.
@@ -743,7 +764,7 @@ fn create_cfg(const_insts: &[Inst], tv: &[TvEntry]) -> Map<lir::Id, lir::Block> 
     let mut in_block = false;
 
     for entry in tv {
-        // println!("bb: {bb:?}, stmt: {entry:?}");
+        // println!("stmt: {entry:?}");
         match entry {
             TvEntry::Inst(inst) if in_block => {
                 // Terminal has not been reached, can continue adding
