@@ -293,9 +293,9 @@ fn lower_stmt(low: &mut Lower, stmt: &Stmt, _loop_info: Option<(lir::Id, lir::Id
                     let dst = lower_exp(low, array);
                     let dst_type = low.type_of(&dst);
 
-                    // Get type of what is contained in array
-                    let src_type = dst_type.deref_ty().unwrap();
-                    let elp_type = Type::ptr_ty(src_type);
+                    // Get type of array element
+                    let elem_type = dst_type.deref_ty().unwrap();
+                    let elp_type = Type::ptr_ty(elem_type);
                     let elp = low.fresh_inner(&elp_type);
 
                     // Pointer arithmetic operation
@@ -328,9 +328,9 @@ fn lower_stmt(low: &mut Lower, stmt: &Stmt, _loop_info: Option<(lir::Id, lir::Id
 
                     // Get field id and type
                     let fld = id(&*field);
-                    let fld_type = low.structs.get(&sid).unwrap().get(&fld).unwrap();
+                    let fld_type = *low.structs.get(&sid).unwrap().get(&fld).unwrap();
 
-                    let elp_type = Type::ptr_ty(*fld_type);
+                    let elp_type = Type::ptr_ty(fld_type);
                     let elp = low.fresh_inner(&elp_type);
 
                     // Create temp operand
@@ -395,11 +395,13 @@ fn lower_exp(low: &mut Lower, e: &Exp) -> lir::Id {
                     let src = lower_exp(low, array);
                     let src_type = low.type_of(&src);
 
-                    // Get type of what is contained in array
+                    // Get type of array element
                     let elem_type = src_type.deref_ty().unwrap();
                     let elp_type = Type::ptr_ty(elem_type);
 
                     let elp = low.fresh_inner(&elp_type);
+
+                    // Contains element referenced by pointer
                     let lhs = low.fresh_non_inner(&elem_type);
 
                     // Pointer arithmetic operation
@@ -421,30 +423,35 @@ fn lower_exp(low: &mut Lower, e: &Exp) -> lir::Id {
                 ast::Place::FieldAccess { ptr, field } => {
                     // Writing to field location
                     // Calculate the pointer to the element
-                    // let src = lower_exp(low, ptr);
-                    // let src_type = low.type_of(&src);
+                    let src = lower_exp(low, ptr);
+                    // Pointer to struct
+                    let src_type = low.type_of(&src);
 
-                    // // Get type of what is contained in array
-                    // let field_type = src_type.deref_ty().unwrap();
-                    // let elp_type = Type::ptr_ty(field_type);
-                    // let elp = low.fresh_inner(&elp_type);
+                    // Get id of struct
+                    let sid = id(&*src_type.deref_ty().unwrap().struct_id().unwrap());
 
-                    // // // Get id of struct type
-                    // let sid = id(&*src_type.struct_id().unwrap());
+                    // Get field id and type
+                    let fld = id(&*field);
+                    let fld_type = *low.structs.get(&sid).unwrap().get(&fld).unwrap();
 
-                    // // Get id of field
-                    // let fld = id(&*field);
+                    let elp_type = Type::ptr_ty(fld_type);
+                    let elp = low.fresh_inner(&elp_type);
 
-                    // // Create temp operand
-                    // let op = lower_exp(low, rval);
+                    // Contains element referenced by pointer
+                    let lhs = low.fresh_non_inner(&fld_type);
 
-                    // low.locals.insert(elp, elp_type);
+                    low.locals.insert(elp, elp_type);
+                    low.locals.insert(lhs, fld_type);
 
-                    // low.emit_inst(Inst::Gfp { lhs: elp, src: dst, sid, fld });
-                    // low.emit_inst(Inst::Store { dst: elp, op });
+                    low.emit_inst(Inst::Gfp {
+                        lhs: elp,
+                        src,
+                        sid,
+                        fld,
+                    });
+                    low.emit_inst(Inst::Load { lhs, src: elp });
 
-                    // elp
-                    todo!()
+                    lhs
                 }
             }
         }
