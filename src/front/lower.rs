@@ -292,17 +292,17 @@ fn lower_stmt(low: &mut Lower, stmt: &Stmt, _loop_info: Option<(lir::Id, lir::Id
                 }
                 ast::Place::ArrayAccess { array, idx } => {
                     // Writing to array location
-                    // Pointer arithmetic operation
-                    let idx = lower_exp(low, idx);
-                    let idx_typ = low.type_of(&idx);
-                    assert!(idx_typ == Type::int_ty());
-
                     // Calculate the pointer to the element
                     let dst = lower_exp(low, array);
                     let dst_type = low.type_of(&dst);
                     let src_type = dst_type.deref_ty().unwrap();
                     let elp_type = Type::ptr_ty(src_type);
                     let elp = low.fresh_inner(&elp_type);
+
+                    // Pointer arithmetic operation
+                    let idx = lower_exp(low, idx);
+                    let idx_typ = low.type_of(&idx);
+                    assert!(idx_typ == Type::int_ty());
 
                     // Create temp operand
                     let op = lower_exp(low, rval);
@@ -366,16 +366,16 @@ fn lower_exp(low: &mut Lower, e: &Exp) -> lir::Id {
                 }
                 ast::Place::ArrayAccess { array, idx } => {
                     // Reading from array location
-                    // Pointer arithmetic operation
-                    let idx = lower_exp(low, idx);
-                    let idx_typ = low.type_of(&idx);
-                    assert!(idx_typ == Type::int_ty());
-
                     // Calculate the pointer to the element
                     let src = lower_exp(low, array);
                     let src_type = low.type_of(&src);
                     let dst_type = src_type.deref_ty().unwrap();
                     let elp_type = Type::ptr_ty(dst_type);
+
+                    // Pointer arithmetic operation
+                    let idx = lower_exp(low, idx);
+                    let idx_typ = low.type_of(&idx);
+                    assert!(idx_typ == Type::int_ty());
 
                     let elp = low.fresh_inner(&elp_type);
                     let lhs = low.fresh_non_inner(&dst_type);
