@@ -110,7 +110,7 @@ impl Lower {
 
         self.fresh_ctr += 1;
         let prefix = if is_inner { "inner" } else { "tmp" };
-        id(&format!("_{prefix}_{}", self.fresh_ctr))
+        id(&format!("_{prefix}{}", self.fresh_ctr))
     }
 
     // generate a fresh variable of the given type (re-using a previously
@@ -272,19 +272,16 @@ fn lower_stmt(low: &mut Lower, stmt: &Stmt, _loop_info: Option<(lir::Id, lir::Id
                 ast::Place::Id(identifier) => {
                     let lhs = id(&*identifier);
                     let rhs = lower_exp(low, rval);
+
                     low.emit_inst(Inst::Copy { lhs, rhs });
                     lhs
                 }
                 ast::Place::Deref(exp) => {
                     // Assigning to deref location
                     let dst = lower_exp(low, exp);
-                    let dst_typ = low.type_of(&dst);
 
                     // Create temp operand
                     let op = lower_exp(low, rval);
-
-                    // What we load into deref loc should be of same type
-                    // assert!(dst_typ.deref_ty().unwrap() == low.type_of(&op));
 
                     // Store value of op into dst
                     low.emit_inst(Inst::Store { dst, op });
@@ -295,20 +292,17 @@ fn lower_stmt(low: &mut Lower, stmt: &Stmt, _loop_info: Option<(lir::Id, lir::Id
                     // Calculate the pointer to the element
                     let dst = lower_exp(low, array);
                     let dst_type = low.type_of(&dst);
+
+                    // Get type of what is contained in array
                     let src_type = dst_type.deref_ty().unwrap();
                     let elp_type = Type::ptr_ty(src_type);
                     let elp = low.fresh_inner(&elp_type);
 
                     // Pointer arithmetic operation
                     let idx = lower_exp(low, idx);
-                    let idx_typ = low.type_of(&idx);
-                    assert!(idx_typ == Type::int_ty());
 
                     // Create temp operand
                     let op = lower_exp(low, rval);
-
-                    // What we load into deref loc should be of same type
-                    // assert!(src_type == low.type_of(&op));
 
                     low.locals.insert(elp, elp_type);
 
@@ -322,7 +316,38 @@ fn lower_stmt(low: &mut Lower, stmt: &Stmt, _loop_info: Option<(lir::Id, lir::Id
 
                     elp
                 }
-                ast::Place::FieldAccess { .. } => todo!(),
+                ast::Place::FieldAccess { ptr, field } => {
+                    // Writing to field location
+                    // Calculate the pointer to the element
+                    let dst = lower_exp(low, ptr);
+                    // Pointer to struct
+                    let dst_type = low.type_of(&dst);
+
+                    // Get id of struct
+                    let sid = id(&*dst_type.deref_ty().unwrap().struct_id().unwrap());
+
+                    // Get field id and type
+                    let fld = id(&*field);
+                    let fld_type = low.structs.get(&sid).unwrap().get(&fld).unwrap();
+
+                    let elp_type = Type::ptr_ty(*fld_type);
+                    let elp = low.fresh_inner(&elp_type);
+
+                    // Create temp operand
+                    let op = lower_exp(low, rval);
+
+                    low.locals.insert(elp, elp_type);
+
+                    low.emit_inst(Inst::Gfp {
+                        lhs: elp,
+                        src: dst,
+                        sid,
+                        fld,
+                    });
+                    low.emit_inst(Inst::Store { dst: elp, op });
+
+                    elp
+                }
             }
         }
         Stmt::Call(_) => todo!(),
@@ -369,19 +394,19 @@ fn lower_exp(low: &mut Lower, e: &Exp) -> lir::Id {
                     // Calculate the pointer to the element
                     let src = lower_exp(low, array);
                     let src_type = low.type_of(&src);
-                    let dst_type = src_type.deref_ty().unwrap();
-                    let elp_type = Type::ptr_ty(dst_type);
+
+                    // Get type of what is contained in array
+                    let elem_type = src_type.deref_ty().unwrap();
+                    let elp_type = Type::ptr_ty(elem_type);
+
+                    let elp = low.fresh_inner(&elp_type);
+                    let lhs = low.fresh_non_inner(&elem_type);
 
                     // Pointer arithmetic operation
                     let idx = lower_exp(low, idx);
-                    let idx_typ = low.type_of(&idx);
-                    assert!(idx_typ == Type::int_ty());
-
-                    let elp = low.fresh_inner(&elp_type);
-                    let lhs = low.fresh_non_inner(&dst_type);
 
                     low.locals.insert(elp, elp_type);
-                    low.locals.insert(lhs, dst_type);
+                    low.locals.insert(lhs, elem_type);
 
                     low.emit_inst(Inst::Gep {
                         lhs: elp,
@@ -393,7 +418,34 @@ fn lower_exp(low: &mut Lower, e: &Exp) -> lir::Id {
 
                     lhs
                 }
-                ast::Place::FieldAccess { .. } => todo!(),
+                ast::Place::FieldAccess { ptr, field } => {
+                    // Writing to field location
+                    // Calculate the pointer to the element
+                    // let src = lower_exp(low, ptr);
+                    // let src_type = low.type_of(&src);
+
+                    // // Get type of what is contained in array
+                    // let field_type = src_type.deref_ty().unwrap();
+                    // let elp_type = Type::ptr_ty(field_type);
+                    // let elp = low.fresh_inner(&elp_type);
+
+                    // // // Get id of struct type
+                    // let sid = id(&*src_type.struct_id().unwrap());
+
+                    // // Get id of field
+                    // let fld = id(&*field);
+
+                    // // Create temp operand
+                    // let op = lower_exp(low, rval);
+
+                    // low.locals.insert(elp, elp_type);
+
+                    // low.emit_inst(Inst::Gfp { lhs: elp, src: dst, sid, fld });
+                    // low.emit_inst(Inst::Store { dst: elp, op });
+
+                    // elp
+                    todo!()
+                }
             }
         }
         ast::ExpI::Num(n) => {
@@ -437,20 +489,18 @@ fn lower_exp(low: &mut Lower, e: &Exp) -> lir::Id {
             }
         }
         ast::ExpI::NewSingle(typ) => {
-            let lhs = low.fresh_non_inner(typ);
-            low.locals.insert(lhs, *typ);
-            low.emit_inst(Inst::AllocSingle { lhs, typ: *typ });
+            let typ = Type::ptr_ty(*typ);
+            let lhs = low.fresh_non_inner(&typ);
+            low.locals.insert(lhs, typ);
+            low.emit_inst(Inst::AllocSingle { lhs, typ });
             lhs
         }
         ast::ExpI::NewArray(typ, amt) => {
-            let lhs = low.fresh_non_inner(typ);
+            let typ = Type::array_ty(*typ);
+            let lhs = low.fresh_non_inner(&typ);
             let amt = lower_exp(low, amt);
-            low.locals.insert(lhs, *typ);
-            low.emit_inst(Inst::AllocArray {
-                lhs,
-                amt,
-                typ: *typ,
-            });
+            low.locals.insert(lhs, typ);
+            low.emit_inst(Inst::AllocArray { lhs, amt, typ: typ });
             lhs
         }
         ast::ExpI::Call(_) => todo!(),
