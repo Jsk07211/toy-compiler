@@ -161,10 +161,10 @@ impl Lower {
     /// return the type of variable `x`.
     fn type_of(&self, x: &lir::Id) -> Type {
         // If not local var, could be function ptr, so we look up in functions
-        if let Some(typ) = self.locals.get(x) {
-            *typ
-        } else if let Some(typ) = self.funptrs.get(x) {
-            *typ
+        if let Some(&typ) = self.locals.get(x) {
+            typ
+        } else if let Some(&typ) = self.funptrs.get(x) {
+            typ
         } else {
             *self.externs.get(x).unwrap()
         }
@@ -257,14 +257,19 @@ fn lower_function(low: &mut Lower, function: &Function) -> lir::Function {
     func
 }
 
+/// for each stmt in an array of stmts, lower stmt
 fn lower_stmts(low: &mut Lower, stmts: &[Stmt], loop_info: Option<(lir::Id, lir::Id)>) {
     for stmt in stmts {
         lower_stmt(low, stmt, loop_info);
     }
 }
 
+/// Lowers a statement
+///
 /// Note: _loop_info keeps track of the header & exit labels for the innermost
 /// loop we're in.
+///
+/// Returns id of a variable where value is stored or converging label
 fn lower_stmt(low: &mut Lower, stmt: &Stmt, loop_info: Option<(lir::Id, lir::Id)>) -> lir::Id {
     let res = match stmt {
         Stmt::Assign(lval, rval) => {
@@ -441,22 +446,23 @@ fn lower_stmt(low: &mut Lower, stmt: &Stmt, loop_info: Option<(lir::Id, lir::Id)
         Stmt::Break => {
             // Has loop info because break is only called in loop
             let lbl_exit = loop_info.unwrap().1;
-
             // Jump to exit (exits loop)
             low.emit_term(Terminal::Jump(lbl_exit));
+
             lbl_exit
         }
         Stmt::Continue => {
             // Has loop info because break is only called in loop
             let lbl_head = loop_info.unwrap().0;
-
             // Jump to head (skips to start new loop)
             low.emit_term(Terminal::Jump(lbl_head));
+
             lbl_head
         }
         Stmt::Return(e) => {
             let ret = lower_exp(low, e);
             low.emit_term(Terminal::Ret(ret));
+
             ret
         }
     };
@@ -492,6 +498,10 @@ fn is_divergent(stmts: &[Stmt]) -> bool {
     diverges
 }
 
+/// Lower subexpr to operands and emits instructions to compute
+/// current expression's results from subexpr resultss
+///
+/// Returns id of variable holding result of this expression
 fn lower_exp(low: &mut Lower, e: &Exp) -> lir::Id {
     match &**e {
         ast::ExpI::Val(place) => {
@@ -508,6 +518,7 @@ fn lower_exp(low: &mut Lower, e: &Exp) -> lir::Id {
                     let lhs = low.fresh_non_inner(&typ);
                     low.locals.insert(lhs, typ);
                     low.emit_inst(Inst::Load { lhs, src });
+
                     lhs
                 }
                 ast::Place::ArrayAccess { array, idx } => {
@@ -583,6 +594,7 @@ fn lower_exp(low: &mut Lower, e: &Exp) -> lir::Id {
             let lhs = id(&format!("_const_{}", rhs));
             low.locals.insert(lhs, Type::int_ty());
             low.const_insts.push(Inst::Const { lhs, rhs });
+
             lhs
         } // Numbers are constants
         ast::ExpI::Nil => id("__NULL"),
@@ -632,6 +644,7 @@ fn lower_exp(low: &mut Lower, e: &Exp) -> lir::Id {
             let lhs = low.fresh_non_inner(&lhs_typ);
             low.locals.insert(lhs, lhs_typ);
             low.emit_inst(Inst::AllocSingle { lhs, typ: *typ });
+
             lhs
         }
         ast::ExpI::NewArray(typ, amt) => {
@@ -643,6 +656,7 @@ fn lower_exp(low: &mut Lower, e: &Exp) -> lir::Id {
                 amt,
                 typ: *typ,
             });
+
             lhs
         }
         ast::ExpI::Call(func) => {
@@ -669,7 +683,7 @@ fn lower_exp(low: &mut Lower, e: &Exp) -> lir::Id {
 /// Generates instructions for select-like operations.
 /// This function does not handle for diverging branches.
 ///
-/// Returns id of tmp that holds the result of select
+/// Returns id of variable that holds the result of select
 fn handle_select(low: &mut Lower, guard: lir::Id, tt: lir::Id, ff: lir::Id) -> lir::Id {
     let lbl_tt = low.label();
     let lbl_ff = low.label();
@@ -704,7 +718,7 @@ fn handle_select(low: &mut Lower, guard: lir::Id, tt: lir::Id, ff: lir::Id) -> l
 
 /// Generates instructions for arithmetic operations
 ///
-/// Returns id of tmp that holds the result of the arith
+/// Returns id of variable that holds the result of the arith
 fn handle_arith(low: &mut Lower, aop: lir::ArithOp, left: lir::Id, right: lir::Id) -> lir::Id {
     let typ = Type::int_ty();
     let lhs = low.fresh_non_inner(&typ);
@@ -715,12 +729,13 @@ fn handle_arith(low: &mut Lower, aop: lir::ArithOp, left: lir::Id, right: lir::I
         left,
         right,
     });
+
     lhs
 }
 
 /// Generates instructions for comparator operations
 ///
-/// Returns id of tmp that holds the result of the comparison
+/// Returns id of variable that holds the result of the comparison
 fn handle_cmp(low: &mut Lower, rop: lir::RelOp, left: lir::Id, right: lir::Id) -> lir::Id {
     let typ = Type::int_ty();
     let lhs = low.fresh_non_inner(&typ);
@@ -731,6 +746,7 @@ fn handle_cmp(low: &mut Lower, rop: lir::RelOp, left: lir::Id, right: lir::Id) -
         left,
         right,
     });
+
     lhs
 }
 
