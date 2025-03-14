@@ -395,20 +395,31 @@ fn lower_stmt(low: &mut Lower, stmt: &Stmt, loop_info: Option<(lir::Id, lir::Id)
                 ff: lbl_ff,
             });
 
+            let tt_diverge = is_divergent(tt);
+            let ff_diverge = is_divergent(ff);
+
             // TODO: Figure out how to check if tt diverges
             // Check if tt.contains(Return)? Huh
             low.emit_lbl(lbl_tt);
             // TODO: Figure out loop_info
             lower_stmts(low, tt, loop_info);
-            low.emit_term(Terminal::Jump(lbl_join));
+
+            if !tt_diverge {
+                low.emit_term(Terminal::Jump(lbl_join));
+            }
 
             // TODO: Figure out how to check if ff diverges
             low.emit_lbl(lbl_ff);
             // TODO: Figure out loop_info
             lower_stmts(low, ff, loop_info);
-            low.emit_term(Terminal::Jump(lbl_join));
 
-            low.emit_lbl(lbl_join);
+            if !ff_diverge {
+                low.emit_term(Terminal::Jump(lbl_join));
+            }
+
+            if !tt_diverge || !ff_diverge {
+                low.emit_lbl(lbl_join);
+            }
 
             lbl_join
         }
@@ -431,6 +442,26 @@ fn lower_stmt(low: &mut Lower, stmt: &Stmt, loop_info: Option<(lir::Id, lir::Id)
     low.release(to_free);
 
     res
+}
+
+/// Branch is divergent if its
+fn is_divergent(stmts: &[Stmt]) -> bool {
+    let mut diverges = false;
+
+    for stmt in stmts {
+        diverges = match stmt {
+            Stmt::Break => true,
+            Stmt::Continue => true,
+            Stmt::Return(_) => true,
+            _ => false,
+        };
+
+        if diverges {
+            break;
+        }
+    }
+
+    diverges
 }
 
 #[allow(
