@@ -18,20 +18,17 @@ pub fn lower(prog: ast::Program<Validated>) -> lir::Program {
     lower_externs(&mut low, prog.externs());
     lower_funptrs(&mut low, prog.functions());
 
-    let mut functions: Map<lir::Id, lir::Function> = Map::new();
+    let functions: Map<lir::Id, lir::Function> = prog
+        .functions()
+        .iter()
+        .map(|function| (id(&*function.name), lower_function(&mut low, function)))
+        .collect();
 
-    for function in prog.functions() {
-        functions.insert(id(&*function.name), lower_function(&mut low, function));
-    }
-
-    // 4. lower each function.
-    // 5. create the lir::Program object.
     lir::Program::try_new(low.funptrs, low.structs, low.externs, functions).unwrap()
 }
 
 // SECTION: lowering utilities
 
-#[allow(dead_code)] // remove after you implement this module
 struct Lower {
     funptrs: Map<lir::Id, Type>,
     structs: Map<lir::Id, Map<lir::Id, Type>>,
@@ -51,7 +48,6 @@ struct Lower {
     bb_ctr: i64,
 }
 
-#[allow(dead_code)] // remove after you implement this module
 impl Lower {
     fn new() -> Self {
         Lower {
@@ -68,7 +64,7 @@ impl Lower {
         }
     }
 
-    // reset per-function lowering information.
+    /// reset per-function lowering information.
     fn perfun_reset(&mut self) {
         self.prms = vec![];
         self.locals = Map::new();
@@ -79,27 +75,27 @@ impl Lower {
         self.bb_ctr = 0;
     }
 
-    // add an instruction to the translation vector.
+    /// add an instruction to the translation vector.
     fn emit_inst(&mut self, inst: Inst) {
         self.tv.push(TvEntry::Inst(inst));
     }
 
-    // add a terminal instruction to the translation vector.
+    /// add a terminal instruction to the translation vector.
     fn emit_term(&mut self, term: Terminal) {
         self.tv.push(TvEntry::Term(term));
     }
 
-    // add a label to the translation vector.
+    /// add a label to the translation vector.
     fn emit_lbl(&mut self, lbl: lir::Id) {
         self.tv.push(TvEntry::Label(lbl));
     }
 
-    // shared implementation behind fresh_non_inner and fresh_inner.  generates
-    // a fresh variable for the given type and flag for whether it is an inner
-    // variable, re-using a previously-created fresh variable if possible.
-    //
-    // do not call this function directly, use `fresh_inner()` or
-    // `fresh_non_inner()`.
+    /// shared implementation behind fresh_non_inner and fresh_inner.  generates
+    /// a fresh variable for the given type and flag for whether it is an inner
+    /// variable, re-using a previously-created fresh variable if possible.
+    ///
+    /// do not call this function directly, use `fresh_inner()` or
+    /// `fresh_non_inner()`.
     fn fresh_impl(&mut self, typ: Type, is_inner: bool) -> lir::Id {
         if let Some(list) = self.fresh_vars.get_mut(&(typ, is_inner)) {
             if let Some(var) = list.pop() {
@@ -113,25 +109,25 @@ impl Lower {
         id(&format!("_{prefix}{}", self.fresh_ctr))
     }
 
-    // generate a fresh variable of the given type (re-using a previously
-    // created fresh variable if possible).  the created variable cannot be used
-    // for inner pointers.
+    /// generate a fresh variable of the given type (re-using a previously
+    /// created fresh variable if possible).  the created variable cannot be used
+    /// for inner pointers.
     fn fresh_non_inner(&mut self, typ: &Type) -> lir::Id {
         self.fresh_impl(*typ, false)
     }
 
-    // generate a fresh variable of the given type (re-using a previously
-    // created fresh variable if possible).  the created variable cannot be used
-    // for non-inner pointers.
+    /// generate a fresh variable of the given type (re-using a previously
+    /// created fresh variable if possible).  the created variable cannot be used
+    /// for non-inner pointers.
     fn fresh_inner(&mut self, typ: &Type) -> lir::Id {
         self.fresh_impl(*typ, true)
     }
 
-    // release previously created fresh variables back to the available pool for
-    // future calls to the `fresh()` family of functions. for convenience the
-    // arguments can include user-defined program variables as well as variables
-    // created by the `fresh()` family of functions, but only the last set are
-    // considered released.
+    /// release previously created fresh variables back to the available pool for
+    /// future calls to the `fresh()` family of functions. for convenience the
+    /// arguments can include user-defined program variables as well as variables
+    /// created by the `fresh()` family of functions, but only the last set are
+    /// considered released.
     fn release(&mut self, vars: &[lir::Id]) {
         // at end of each statement, call release()
         // eg. x = 1 + 2; x = 3 + 4;
@@ -156,13 +152,13 @@ impl Lower {
         }
     }
 
-    // return a fresh basic block label.
+    /// return a fresh basic block label.
     fn label(&mut self) -> lir::Id {
         self.bb_ctr += 1;
         lir::id(&("lbl".to_string() + &self.bb_ctr.to_string()))
     }
 
-    // return the type of variable `x`.
+    /// return the type of variable `x`.
     fn type_of(&self, x: &lir::Id) -> Type {
         // If not local var, could be function ptr, so we look up in functions
         if let Some(typ) = self.locals.get(x) {
@@ -185,11 +181,6 @@ enum TvEntry {
 }
 
 // SECTION: lowering implementation
-
-#[allow(
-    dead_code,
-    reason = "You haven't implemented the parts of lowering using this"
-)]
 
 /// struct_def = { NEWLINE* ~ "struct" ~ id ~ "{" ~ NEWLINE* ~ (decl ~ NEWLINE*)+ ~ "}" ~ NEWLINE* }
 fn lower_structs(low: &mut Lower, structs: &Set<Struct>) {
@@ -239,7 +230,6 @@ fn lower_function(low: &mut Lower, function: &Function) -> lir::Function {
         .iter()
         .map(|decl| (id(&*decl.name), decl.typ))
         .collect();
-    // println!("Locals: {:?}", low.locals);
 
     // We do not begin in a loop, so no loop info is provided
     lower_stmts(low, &function.stmts, None);
@@ -273,12 +263,8 @@ fn lower_stmts(low: &mut Lower, stmts: &[Stmt], loop_info: Option<(lir::Id, lir:
     }
 }
 
-// Note: _loop_info keeps track of the header & exit labels for the innermost
-// loop we're in.
-#[allow(
-    dead_code,
-    reason = "You haven't implemented the parts of lowering using this"
-)]
+/// Note: _loop_info keeps track of the header & exit labels for the innermost
+/// loop we're in.
 fn lower_stmt(low: &mut Lower, stmt: &Stmt, loop_info: Option<(lir::Id, lir::Id)>) -> lir::Id {
     let res = match stmt {
         Stmt::Assign(lval, rval) => {
@@ -452,8 +438,22 @@ fn lower_stmt(low: &mut Lower, stmt: &Stmt, loop_info: Option<(lir::Id, lir::Id)
 
             lbl_exit
         }
-        Stmt::Break => todo!(),
-        Stmt::Continue => todo!(),
+        Stmt::Break => {
+            // Has loop info because break is only called in loop
+            let lbl_exit = loop_info.unwrap().1;
+
+            // Jump to exit (exits loop)
+            low.emit_term(Terminal::Jump(lbl_exit));
+            lbl_exit
+        }
+        Stmt::Continue => {
+            // Has loop info because break is only called in loop
+            let lbl_head = loop_info.unwrap().0;
+
+            // Jump to head (skips to start new loop)
+            low.emit_term(Terminal::Jump(lbl_head));
+            lbl_head
+        }
         Stmt::Return(e) => {
             let ret = lower_exp(low, e);
             low.emit_term(Terminal::Ret(ret));
@@ -764,7 +764,6 @@ fn create_cfg(const_insts: &[Inst], tv: &[TvEntry]) -> Map<lir::Id, lir::Block> 
     let mut in_block = false;
 
     for entry in tv {
-        // println!("stmt: {entry:?}");
         match entry {
             TvEntry::Inst(inst) if in_block => {
                 // Terminal has not been reached, can continue adding
@@ -787,10 +786,6 @@ fn create_cfg(const_insts: &[Inst], tv: &[TvEntry]) -> Map<lir::Id, lir::Block> 
             _ => (),
         }
     }
-
-    // println!("{:?}", cfg);
-
-    // todo: find and remove unreachable blocks.
 
     cfg
 }
