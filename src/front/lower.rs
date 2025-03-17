@@ -470,7 +470,7 @@ fn lower_stmt(low: &mut Lower, stmt: &Stmt, loop_info: Option<(lir::Id, lir::Id)
     let to_free = &low
         .locals
         .keys()
-        // .filter(|&id| id.ne(&res)) // Avoid reusing var with retval -- DO I NEED THIS THOUGH
+        .filter(|&id| id.ne(&res)) // Avoid reusing var with retval -- DO I NEED THIS THOUGH
         .map(|id| *id)
         .collect::<Vec<lir::Id>>();
     low.release(to_free);
