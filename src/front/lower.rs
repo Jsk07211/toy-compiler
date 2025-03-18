@@ -371,7 +371,6 @@ fn lower_stmt(low: &mut Lower, stmt: &Stmt, loop_info: Option<(lir::Id, lir::Id)
             }
 
             let lhs = Some(low.fresh_non_inner(&rettyp.ret_ty().unwrap()));
-
             low.emit_inst(Inst::Call { lhs, callee, args });
 
             lhs.unwrap()
@@ -467,13 +466,13 @@ fn lower_stmt(low: &mut Lower, stmt: &Stmt, loop_info: Option<(lir::Id, lir::Id)
         }
     };
 
-    let to_free = &low
-        .locals
-        .keys()
-        .filter(|&id| id.ne(&res)) // Avoid reusing var with retval -- DO I NEED THIS THOUGH
-        .map(|id| *id)
-        .collect::<Vec<lir::Id>>();
-    low.release(to_free);
+    low.release(
+        &low.locals
+            .keys()
+            .filter(|&id| id.ne(&res)) // Avoid reusing var with retval
+            .map(|id| *id)
+            .collect::<Vec<lir::Id>>(),
+    );
 
     res
 }
@@ -516,6 +515,7 @@ fn lower_exp(low: &mut Lower, e: &Exp) -> lir::Id {
 
                     // Creating temp to store value at deref location
                     let lhs = low.fresh_non_inner(&typ);
+
                     low.locals.insert(lhs, typ);
                     low.emit_inst(Inst::Load { lhs, src });
 
@@ -672,7 +672,6 @@ fn lower_exp(low: &mut Lower, e: &Exp) -> lir::Id {
             }
 
             let lhs = Some(low.fresh_non_inner(&rettyp.ret_ty().unwrap()));
-
             low.emit_inst(Inst::Call { lhs, callee, args });
 
             lhs.unwrap()
@@ -755,6 +754,7 @@ fn handle_cmp(low: &mut Lower, rop: lir::RelOp, left: lir::Id, right: lir::Id) -
 /// Parameters:
 ///
 /// const_insts: Instructions to initialize the locals for constants.
+///
 /// tv: The translation vector for the whole function.
 fn create_cfg(const_insts: &[Inst], tv: &[TvEntry]) -> Map<lir::Id, lir::Block> {
     // Sentinel value for block names.  Use this for the names of the blocks we
