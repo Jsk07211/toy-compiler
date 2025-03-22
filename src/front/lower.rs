@@ -273,6 +273,7 @@ fn lower_stmts(low: &mut Lower, stmts: &[Stmt], loop_info: Option<(lir::Id, lir:
 ///
 /// Returns id of a variable where value is stored or converging label
 fn lower_stmt(low: &mut Lower, stmt: &Stmt, loop_info: Option<(lir::Id, lir::Id)>) -> lir::Id {
+    println!("STMT: {:?}", stmt);
     let res = match stmt {
         Stmt::Assign(lval, rval) => {
             match lval {
