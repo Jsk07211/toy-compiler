@@ -337,6 +337,7 @@ fn lower_stmt(low: &mut Lower, stmt: &Stmt, loop_info: Option<(lir::Id, lir::Id)
                     // Writing to field location
                     // Calculate the pointer to the element
                     let dst = lower_exp(low, ptr);
+                    // println!("{:?}", dst);
                     // Pointer to struct
                     let dst_type = low.type_of(&dst);
 
@@ -534,9 +535,11 @@ fn lower_exp(low: &mut Lower, e: &Exp) -> lir::Id {
 
                     // Get type of array element
                     let elem_type = src_type.deref_ty().unwrap();
+                    // println!("elem_type: {elem_type:?}");
 
                     // Get element pointer
                     let elp_type = Type::ptr_ty(elem_type);
+                    // println!("elp_type: {elp_type:?}");
                     let elp = low.fresh_inner(&elp_type);
 
                     // Contains element referenced by pointer
@@ -562,6 +565,9 @@ fn lower_exp(low: &mut Lower, e: &Exp) -> lir::Id {
                     // Writing to field location
                     // Calculate the pointer to the element
                     let src = lower_exp(low, ptr);
+
+                    // println!("{:?}", src);
+
                     // Pointer to struct
                     let src_type = low.type_of(&src);
 
@@ -662,7 +668,7 @@ fn lower_exp(low: &mut Lower, e: &Exp) -> lir::Id {
             low.emit_inst(Inst::AllocArray {
                 lhs,
                 amt,
-                typ: arr_type,
+                typ: *typ,
             });
 
             lhs
