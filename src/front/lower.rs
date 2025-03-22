@@ -231,6 +231,12 @@ fn lower_function(low: &mut Lower, function: &Function) -> lir::Function {
         .map(|decl| (id(&*decl.name), decl.typ))
         .collect();
 
+    low.prms = function
+        .prms()
+        .iter()
+        .map(|decl| (id(&*decl.name), decl.typ))
+        .collect();
+
     // We do not begin in a loop, so no loop info is provided
     lower_stmts(low, &function.stmts, None);
 
@@ -240,11 +246,7 @@ fn lower_function(low: &mut Lower, function: &Function) -> lir::Function {
     // Create function
     let func = lir::Function::try_new(
         id(&*function.name),
-        function
-            .prms()
-            .iter()
-            .map(|decl| (id(&*decl.name), decl.typ))
-            .collect(),
+        low.prms.clone(),
         function.rettyp,
         low.locals.clone(),
         body,
