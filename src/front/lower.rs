@@ -241,10 +241,10 @@ fn lower_function(low: &mut Lower, function: &Function) -> lir::Function {
         .collect();
 
     low.prms = function
-    .prms()
-    .iter()
-    .map(|decl| (id(&*decl.name), decl.typ))
-    .collect();
+        .prms()
+        .iter()
+        .map(|decl| (id(&*decl.name), decl.typ))
+        .collect();
 
     // We do not begin in a loop, so no loop info is provided
     lower_stmts(low, &function.stmts, None);
@@ -524,9 +524,7 @@ fn lower_exp(low: &mut Lower, e: &Exp) -> lir::Id {
     match &**e {
         ast::ExpI::Val(place) => {
             match place {
-                ast::Place::Id(identifier) => {
-                    id(&*identifier)
-                },
+                ast::Place::Id(identifier) => id(&*identifier),
                 // For these cases, assign the values to a temp value and return id of tmp
                 // Eg: _tmp1 = $load y; x = $copy _tmp1;
                 ast::Place::Deref(exp) => {
