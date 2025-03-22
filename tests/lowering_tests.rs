@@ -1211,18 +1211,57 @@ fn hehe() {
     assert_eq!(
         lower_and_run(
             r"
-fn a(b: &int) -> int {
-  b.* = 10;
-  return b.*;
+extern print_num: (int) -> int;
+
+struct foo {
+  self: [&foo],
+  value: int
 }
 
 fn main() -> int {
-  let x: &int;
-  x = new int;
-  return a(x);
+  let foo: [&foo];
+  let k: int;
+  let foogler: int;
+  let FOOS: int;
+
+  k = 0;
+  foogler = 0;
+  FOOS = 10;
+
+  foo = [&foo; FOOS];
+  while k < FOOS {
+    foo[k] = new foo;
+    foo[k].self = foo;
+    k = k + 1;
+  }
+
+  foo[0].self[0].self[1].self[0].self[0].self[1].self[1].self[0].self[1].self[0].self[0].self = foo;
+  foo[1].value = foo[0].self[0].value + 1;
+  foo[1].self[1].self[0].value = foo[1].self[0].self[0].self[1].value + 1;
+  foo[9].self[6].self[6].self[4].self[1].self[8].self[8].self[3].self[6].self[2].self[7].value = foo[8].self[8].self[2].self[7].self[3].self[0].value + 1;
+  foo[7].self[3].self[1].self[3].self[2].self[2].self[7].self[5].value = foo[8].self[8].self[2].self[7].self[3].self[0].value + foo[8].self[8].self[2].self[7].value;
+  foo[1].self[5].self[8].self[9].self[9].self[9].self[9].self[6].self[6].self[4].self[1].self[4].self[8].self[6].value = foo[3].self[0].self[1].self[5].self[2].self[5].self[9].self[5].value - foo[7].self[3].self[1].self[1].value;
+  foo[4].self[2].self[7].self[5].self[5].self[5].self[1].self[4].self[8].self[4].self[1].self[8].self[8].self[6].self[2].value = foo[3].self[0].self[1].self[0].value * foo[4].self[2].self[7].self[7].value;
+  foo[3].self[9].self[5].self[0].self[0].self[9].value = foo[foo[foo[foo[5].value].value].value].value + foo[foo[foo[3].value].value].value - foo[foo[foo[7].value].value].value;
+  foo[2].self[foo[3].value + foo[foo[4].self[5].value].value + 3].value = 7;
+  foo[3].value = foo[4].value + foo[5].value + 3;
+
+  foogler = foo[foo[foo[foo[foo[foo[foo[foo[foo[foo[foo[foo[foo[foo[foo[foo[foo[foo[foo[foo[foo[foo[foo[foo[foo[foo[foo[foo[foo[foo[foo[foo[foo[foo[foo[foo[foo[foo[foo[foo[foo[foo[foo[foo[foo[foo[foo[foo[foo[foo[foo[foo[foo[foo[foo[foo[foo[foo[foo[foo[foo[foo[foo[foo[foo[foo[foo[foo[foo[foo[foo[foo[foo[foo[foo[foo[foo[foo[foo[foo[foo[foo[foo[foo[foo[foo[foo[foo[foo[foo[foo[foo[2].value].value].value].value].value].value].value].value].value].value].value].value].value].value].value].value].value].value].value].value].value].value].value].value].value].value].value].value].value].value].value].value].value].value].value].value].value].value].value].value].value].value].value].value].value].value].value].value].value].value].value].value].value].value].value].value].value].value].value].value].value].value].value].value].value].value].value].value].value].value].value].value].value].value].value].value].value].value].value].value].value].value].value].value].value].value].value].value].value].value].value].value;
+  
+  k = 0;
+
+  while k < FOOS {
+    print_num(foo[k].value);
+    k = k + 1;
+  }
+
+  print_num(foogler);
+
+  return foo[1].self[0].self[0].self[1].self[0].value;
+  // EXPECT 2, 1, 6, 8, 0, 5, 4, 3, 7, 9, 2
 }
 "
         ),
-        Ok(10)
+        Ok(2)
     );
 }

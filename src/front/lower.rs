@@ -229,7 +229,7 @@ fn lower_funptrs(low: &mut Lower, functions: &Set<Function>) {
 
 /// for each function in a program, lower stmts
 fn lower_function(low: &mut Lower, function: &Function) -> lir::Function {
-    println!("{:?}", function.prms());
+    // println!("{:?}", function.prms());
 
     // Mark beginning of function
     low.emit_lbl(id("entry"));
@@ -281,7 +281,7 @@ fn lower_stmts(low: &mut Lower, stmts: &[Stmt], loop_info: Option<(lir::Id, lir:
 ///
 /// Returns id of a variable where value is stored or converging label
 fn lower_stmt(low: &mut Lower, stmt: &Stmt, loop_info: Option<(lir::Id, lir::Id)>) -> lir::Id {
-    println!("STMT: {:?}", stmt);
+    // println!("STMT: {:?}", stmt);
     let res = match stmt {
         Stmt::Assign(lval, rval) => {
             match lval {
@@ -521,7 +521,7 @@ fn is_divergent(stmts: &[Stmt]) -> bool {
 ///
 /// Returns id of variable holding result of this expression
 fn lower_exp(low: &mut Lower, e: &Exp) -> lir::Id {
-    println!("{:?}", e);
+    // println!("{:?}", e);
     match &**e {
         ast::ExpI::Val(place) => {
             match place {
@@ -531,7 +531,7 @@ fn lower_exp(low: &mut Lower, e: &Exp) -> lir::Id {
                 ast::Place::Deref(exp) => {
                     // Getting value of deref location
                     let src = lower_exp(low, exp);
-                    println!("DID IT RETURN: {:?}", src);
+                    // println!("DID IT RETURN: {:?}", src);
                     let typ = low.type_of(&src);
 
                     // Creating temp to store value at deref location
