@@ -165,16 +165,8 @@ impl Lower {
             typ
         } else if let Some(&typ) = self.funptrs.get(x) {
             typ
-        } else if let Some(&typ) = self.externs.get(x) {
-            typ
         } else {
-            // In function prms
-            // println!("{x:?}");
-            *self
-                .prms
-                .iter()
-                .find_map(|(id, typ)| if id == x { Some(typ) } else { None })
-                .unwrap()
+            *self.externs.get(x).unwrap()
         }
     }
 }
@@ -231,17 +223,10 @@ fn lower_funptrs(low: &mut Lower, functions: &Set<Function>) {
 
 /// for each function in a program, lower stmts
 fn lower_function(low: &mut Lower, function: &Function) -> lir::Function {
-    // println!("FUNCTION: {:?}", function.name);
     // Mark beginning of function
     low.emit_lbl(id("entry"));
     low.locals = function
         .locals()
-        .iter()
-        .map(|decl| (id(&*decl.name), decl.typ))
-        .collect();
-
-    low.prms = function
-        .prms()
         .iter()
         .map(|decl| (id(&*decl.name), decl.typ))
         .collect();
@@ -286,7 +271,6 @@ fn lower_stmts(low: &mut Lower, stmts: &[Stmt], loop_info: Option<(lir::Id, lir:
 ///
 /// Returns id of a variable where value is stored or converging label
 fn lower_stmt(low: &mut Lower, stmt: &Stmt, loop_info: Option<(lir::Id, lir::Id)>) -> lir::Id {
-    // println!("STMT: {stmt:?}");
     let res = match stmt {
         Stmt::Assign(lval, rval) => {
             match lval {
@@ -343,7 +327,6 @@ fn lower_stmt(low: &mut Lower, stmt: &Stmt, loop_info: Option<(lir::Id, lir::Id)
                     // Writing to field location
                     // Calculate the pointer to the element
                     let dst = lower_exp(low, ptr);
-                    println!("FIELD ACESS: {:?}", dst);
                     // Pointer to struct
                     let dst_type = low.type_of(&dst);
 
@@ -388,7 +371,6 @@ fn lower_stmt(low: &mut Lower, stmt: &Stmt, loop_info: Option<(lir::Id, lir::Id)
             }
 
             let lhs = Some(low.fresh_non_inner(&rettyp.ret_ty().unwrap()));
-
             low.emit_inst(Inst::Call { lhs, callee, args });
 
             lhs.unwrap()
@@ -484,13 +466,13 @@ fn lower_stmt(low: &mut Lower, stmt: &Stmt, loop_info: Option<(lir::Id, lir::Id)
         }
     };
 
-    let to_free = &low
-        .locals
-        .keys()
-        .filter(|&id| id.ne(&res))
-        .map(|id| *id)
-        .collect::<Vec<lir::Id>>();
-    low.release(to_free);
+    low.release(
+        &low.locals
+            .keys()
+            .filter(|&id| id.ne(&res)) // Avoid reusing var with retval
+            .map(|id| *id)
+            .collect::<Vec<lir::Id>>(),
+    );
 
     res
 }
@@ -520,7 +502,6 @@ fn is_divergent(stmts: &[Stmt]) -> bool {
 ///
 /// Returns id of variable holding result of this expression
 fn lower_exp(low: &mut Lower, e: &Exp) -> lir::Id {
-    println!("EXP: {:?}", e);
     match &**e {
         ast::ExpI::Val(place) => {
             match place {
@@ -530,10 +511,11 @@ fn lower_exp(low: &mut Lower, e: &Exp) -> lir::Id {
                 ast::Place::Deref(exp) => {
                     // Getting value of deref location
                     let src = lower_exp(low, exp);
-                    let typ = low.type_of(&src).deref_ty().unwrap();
+                    let typ = low.type_of(&src);
 
                     // Creating temp to store value at deref location
                     let lhs = low.fresh_non_inner(&typ);
+
                     low.locals.insert(lhs, typ);
                     low.emit_inst(Inst::Load { lhs, src });
 
@@ -575,10 +557,8 @@ fn lower_exp(low: &mut Lower, e: &Exp) -> lir::Id {
                     // Writing to field location
                     // Calculate the pointer to the element
                     let src = lower_exp(low, ptr);
-                    // println!("FIELD ACESS RHS: {:?}", src);
                     // Pointer to struct
                     let src_type = low.type_of(&src);
-                    // println!("FIELD ACESS RHS: {:?}", src_type);
 
                     // Get id of struct
                     let sid = id(&*src_type.deref_ty().unwrap().struct_id().unwrap());
@@ -692,7 +672,6 @@ fn lower_exp(low: &mut Lower, e: &Exp) -> lir::Id {
             }
 
             let lhs = Some(low.fresh_non_inner(&rettyp.ret_ty().unwrap()));
-
             low.emit_inst(Inst::Call { lhs, callee, args });
 
             lhs.unwrap()
@@ -775,6 +754,7 @@ fn handle_cmp(low: &mut Lower, rop: lir::RelOp, left: lir::Id, right: lir::Id) -
 /// Parameters:
 ///
 /// const_insts: Instructions to initialize the locals for constants.
+///
 /// tv: The translation vector for the whole function.
 fn create_cfg(const_insts: &[Inst], tv: &[TvEntry]) -> Map<lir::Id, lir::Block> {
     // Sentinel value for block names.  Use this for the names of the blocks we
