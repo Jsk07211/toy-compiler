@@ -655,13 +655,14 @@ fn lower_exp(low: &mut Lower, e: &Exp) -> lir::Id {
             lhs
         }
         ast::ExpI::NewArray(typ, amt) => {
-            let lhs = low.fresh_non_inner(typ);
+            let arr_type = Type::array_ty(*typ);
+            let lhs = low.fresh_non_inner(&arr_type);
             let amt = lower_exp(low, amt);
-            low.locals.insert(lhs, *typ);
+            low.locals.insert(lhs, arr_type);
             low.emit_inst(Inst::AllocArray {
                 lhs,
                 amt,
-                typ: *typ,
+                typ: arr_type,
             });
 
             lhs
