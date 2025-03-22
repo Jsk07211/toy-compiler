@@ -237,6 +237,7 @@ fn lower_function(low: &mut Lower, function: &Function) -> lir::Function {
     // Create blocks from tv
     let body = create_cfg(&low.const_insts, &low.tv);
 
+    println!("locals: {:?}", low.locals);
     // Create function
     let func = lir::Function::try_new(
         id(&*function.name),
@@ -285,6 +286,9 @@ fn lower_stmt(low: &mut Lower, stmt: &Stmt, loop_info: Option<(lir::Id, lir::Id)
                 ast::Place::Deref(exp) => {
                     // Assigning to deref location
                     let dst = lower_exp(low, exp);
+
+                    // address is nil
+                    println!("{dst:?}, {:?}", low.type_of(&dst));
 
                     // Create temp operand
                     let op = lower_exp(low, rval);
@@ -511,12 +515,14 @@ fn lower_exp(low: &mut Lower, e: &Exp) -> lir::Id {
                 ast::Place::Deref(exp) => {
                     // Getting value of deref location
                     let src = lower_exp(low, exp);
-                    let typ = low.type_of(&src);
+                    let deref_type = low.type_of(&src).deref_ty().unwrap();
 
                     // Creating temp to store value at deref location
-                    let lhs = low.fresh_non_inner(&typ);
+                    let lhs = low.fresh_non_inner(&deref_type);
 
-                    low.locals.insert(lhs, typ);
+                    println!("{lhs:?} {src:?} {deref_type:?}");
+
+                    low.locals.insert(lhs, deref_type);
                     low.emit_inst(Inst::Load { lhs, src });
 
                     lhs
@@ -802,6 +808,8 @@ fn create_cfg(const_insts: &[Inst], tv: &[TvEntry]) -> Map<lir::Id, lir::Block> 
             _ => (),
         }
     }
+
+    println!("{cfg:?}");
 
     cfg
 }

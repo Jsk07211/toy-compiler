@@ -1212,9 +1212,9 @@ fn hehe() {
         lower_and_run(
             r"
 fn main() -> int {
-    let x: int;
-    x = 0 ? 5: 10;
-    return x;
+    let x: &&int;
+    x.*.* = 5;
+    return 10;
 }
 "
         ),
