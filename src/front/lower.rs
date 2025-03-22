@@ -168,7 +168,8 @@ impl Lower {
         } else if let Some(&typ) = self.externs.get(x) {
             typ
         } else {
-            *self.prms
+            *self
+                .prms
                 .iter()
                 .find_map(|(id, typ)| if id == x { Some(typ) } else { None })
                 .unwrap()
