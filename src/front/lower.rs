@@ -380,11 +380,15 @@ fn lower_stmt(low: &mut Lower, stmt: &Stmt, loop_info: Option<(lir::Id, lir::Id)
                 // Only funptrs need to be deref
                 rettyp = rettyp.deref_ty().unwrap();
             }
+            
+            rettyp = rettyp.ret_ty().unwrap();
 
-            let lhs = Some(low.fresh_non_inner(&rettyp.ret_ty().unwrap()));
-            low.emit_inst(Inst::Call { lhs, callee, args });
+            let lhs = low.fresh_non_inner(&rettyp);
+            
+            low.locals.insert(lhs, rettyp);
+            low.emit_inst(Inst::Call { lhs: Some(lhs), callee, args });
 
-            lhs.unwrap()
+            lhs
         }
         Stmt::If { guard, tt, ff } => {
             let guard = lower_exp(low, guard);
@@ -683,11 +687,15 @@ fn lower_exp(low: &mut Lower, e: &Exp) -> lir::Id {
                 // Only funptrs need to be deref
                 rettyp = rettyp.deref_ty().unwrap();
             }
+            
+            rettyp = rettyp.ret_ty().unwrap();
 
-            let lhs = Some(low.fresh_non_inner(&rettyp.ret_ty().unwrap()));
-            low.emit_inst(Inst::Call { lhs, callee, args });
+            let lhs = low.fresh_non_inner(&rettyp);
+            
+            low.locals.insert(lhs, rettyp);
+            low.emit_inst(Inst::Call { lhs: Some(lhs), callee, args });
 
-            lhs.unwrap()
+            lhs
         }
     }
 }
