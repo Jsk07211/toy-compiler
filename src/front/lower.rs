@@ -165,8 +165,13 @@ impl Lower {
             typ
         } else if let Some(&typ) = self.funptrs.get(x) {
             typ
+        } else if let Some(&typ) = self.externs.get(x) {
+            typ
         } else {
-            *self.externs.get(x).unwrap()
+            *self.prms
+                .iter()
+                .find_map(|(id, typ)| if id == x { Some(typ) } else { None })
+                .unwrap()
         }
     }
 }
@@ -223,6 +228,8 @@ fn lower_funptrs(low: &mut Lower, functions: &Set<Function>) {
 
 /// for each function in a program, lower stmts
 fn lower_function(low: &mut Lower, function: &Function) -> lir::Function {
+    println!("{:?}", function.prms());
+
     // Mark beginning of function
     low.emit_lbl(id("entry"));
     low.locals = function
@@ -505,6 +512,7 @@ fn is_divergent(stmts: &[Stmt]) -> bool {
 ///
 /// Returns id of variable holding result of this expression
 fn lower_exp(low: &mut Lower, e: &Exp) -> lir::Id {
+    println!("{:?}", e);
     match &**e {
         ast::ExpI::Val(place) => {
             match place {
@@ -514,6 +522,7 @@ fn lower_exp(low: &mut Lower, e: &Exp) -> lir::Id {
                 ast::Place::Deref(exp) => {
                     // Getting value of deref location
                     let src = lower_exp(low, exp);
+                    println!("DID IT RETURN: {:?}", src);
                     let typ = low.type_of(&src);
 
                     // Creating temp to store value at deref location
