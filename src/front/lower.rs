@@ -169,7 +169,7 @@ impl Lower {
             typ
         } else {
             // In function prms
-            println!("{x:?}");
+            // println!("{x:?}");
             *self
                 .prms
                 .iter()
@@ -231,7 +231,7 @@ fn lower_funptrs(low: &mut Lower, functions: &Set<Function>) {
 
 /// for each function in a program, lower stmts
 fn lower_function(low: &mut Lower, function: &Function) -> lir::Function {
-    println!("FUNCTION: {:?}", function.name);
+    // println!("FUNCTION: {:?}", function.name);
     // Mark beginning of function
     low.emit_lbl(id("entry"));
     low.locals = function
@@ -286,7 +286,7 @@ fn lower_stmts(low: &mut Lower, stmts: &[Stmt], loop_info: Option<(lir::Id, lir:
 ///
 /// Returns id of a variable where value is stored or converging label
 fn lower_stmt(low: &mut Lower, stmt: &Stmt, loop_info: Option<(lir::Id, lir::Id)>) -> lir::Id {
-    println!("STMT: {stmt:?}");
+    // println!("STMT: {stmt:?}");
     let res = match stmt {
         Stmt::Assign(lval, rval) => {
             match lval {
@@ -487,7 +487,7 @@ fn lower_stmt(low: &mut Lower, stmt: &Stmt, loop_info: Option<(lir::Id, lir::Id)
     let to_free = &low
         .locals
         .keys()
-        .filter(|&id| id.ne(&res)) // Avoid reusing var with retval -- DO I NEED THIS THOUGH
+        .filter(|&id| id.ne(&res))
         .map(|id| *id)
         .collect::<Vec<lir::Id>>();
     low.release(to_free);
@@ -530,7 +530,7 @@ fn lower_exp(low: &mut Lower, e: &Exp) -> lir::Id {
                 ast::Place::Deref(exp) => {
                     // Getting value of deref location
                     let src = lower_exp(low, exp);
-                    let typ = low.type_of(&src);
+                    let typ = low.type_of(&src).deref_ty().unwrap();
 
                     // Creating temp to store value at deref location
                     let lhs = low.fresh_non_inner(&typ);
@@ -575,10 +575,10 @@ fn lower_exp(low: &mut Lower, e: &Exp) -> lir::Id {
                     // Writing to field location
                     // Calculate the pointer to the element
                     let src = lower_exp(low, ptr);
-                    println!("FIELD ACESS RHS: {:?}", src);
+                    // println!("FIELD ACESS RHS: {:?}", src);
                     // Pointer to struct
                     let src_type = low.type_of(&src);
-                    println!("FIELD ACESS RHS: {:?}", src_type);
+                    // println!("FIELD ACESS RHS: {:?}", src_type);
 
                     // Get id of struct
                     let sid = id(&*src_type.deref_ty().unwrap().struct_id().unwrap());

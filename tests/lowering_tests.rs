@@ -1211,168 +1211,57 @@ fn hehe() {
     assert_eq!(
         lower_and_run(
             r"
-// binary prefix trees
-
 extern print_num: (int) -> int;
 
-struct node {
-    left: &node,
-    right: &node,
-    parent: &node,
-    value: int
-}
-
-struct tree {
-    root: &node,
-    size: int
-}
-
-// precondition: n > 0
-fn log2(n: int) -> int {
-    let l: int;
-
-    while n > 1 {
-        l = l + 1;
-        n = n / 2;
-    }
-
-    return l;
-}
-
-// precondition: l >= 0
-fn exp2(l: int) -> int {
-    let n: int;
-    n = 1;
-
-    while l > 0 {
-        l = l - 1;
-        n = n * 2;
-    }
-
-    return n;
-}
-
-fn mod(a: int, b: int) -> int {
-    return a - (a / b) * b;
-}
-
-fn getBit(n: int, bit: int) -> int {
-    while bit > 1 {
-        n = n / 2;
-        bit = bit - 1;
-    }
-
-    return n - ((n / 2) * 2) != 0;
-}
-
-fn insert(h: &tree, k: int, v: int) -> int {
-    let parent: &node, node: &node;
-    let next: int, depth: int, bits: int;
-
-    if h.root == nil {
-        if k != 0 {
-            print_num(99);
-            // cause a deliberate crash
-            k = h.root.value;
-        }
-        h.root = new node;
-        h.root.value = v;
-        h.size = 1;
-        return 0;
-    }
-
-    next = k;
-    depth = log2(next);
-    bits = next - exp2(depth);
-
-    node = h.root;
-
-    while depth > 0 {
-        // print_num(1000 + depth * 100 + getBit(bits, depth));
-        if getBit(bits, depth) {
-            if node.right == nil {
-                node.right = new node;
-                node.right.parent = node;
-            }
-            node = node.right;
-        } else {
-            if node.left == nil {
-                node.left = new node;
-                node.left.parent = node;
-            }
-            node = node.left;
-        }
-        depth = depth - 1;
-    }
-
-    node.value = v;
-    
-    return 0;
-}
-
-fn readAndRemove(h: &tree, i: int) -> int {
-    let last: &node;
-    let next: int, depth: int, bits: int;
-
-    //  print_num(10000000);
-
-    depth = log2(i);
-    bits = i - exp2(depth);
-
-    last = h.root;
-    //  print_num(h.size);
-    //  print_num(bits);
-    //  print_num(depth);
-
-    while depth > 0 {
-        // print_num(1000 + depth * 100 + getBit(bits, depth));
-        if getBit(bits, depth) {
-            last = last.right;
-        } else {
-            last = last.left;
-        }
-        depth = depth - 1;
-    }
-
-    // print_num(- i);
-    // print_num(last != nil);
-    // print_num(last == h.root);
-    // print_num(last.parent != nil);
-
-    if last == h.root {
-        h.root = nil;
-        return last.value;
-    }
-
-    if last.parent.left == last {
-        last.parent.left = nil;
-    } else {
-        last.parent.right = nil;
-    }
-
-    return last.value;
+struct foo {
+  self: [&foo],
+  value: int
 }
 
 fn main() -> int {
-    let i: int, h: &tree;
-    h = new tree;
+  let foo: [&foo];
+  let k: int;
+  let foogler: int;
+  let FOOS: int;
 
-    while i < 128 {
-        insert(h, i, i * i);
-        i = i + 1;
-    }
+  k = 0;
+  foogler = 0;
+  FOOS = 10;
 
-    i = i - 1;
+  foo = [&foo; FOOS];
+  while k < FOOS {
+    foo[k] = new foo;
+    foo[k].self = foo;
+    k = k + 1;
+  }
 
-    while i > 0 {
-        print_num(readAndRemove(h, i));
-        i = i - 1;
-    }
+  foo[0].self[0].self[1].self[0].self[0].self[1].self[1].self[0].self[1].self[0].self[0].self = foo;
+  foo[1].value = foo[0].self[0].value + 1;
+  foo[1].self[1].self[0].value = foo[1].self[0].self[0].self[1].value + 1;
+  foo[9].self[6].self[6].self[4].self[1].self[8].self[8].self[3].self[6].self[2].self[7].value = foo[8].self[8].self[2].self[7].self[3].self[0].value + 1;
+  foo[7].self[3].self[1].self[3].self[2].self[2].self[7].self[5].value = foo[8].self[8].self[2].self[7].self[3].self[0].value + foo[8].self[8].self[2].self[7].value;
+  foo[1].self[5].self[8].self[9].self[9].self[9].self[9].self[6].self[6].self[4].self[1].self[4].self[8].self[6].value = foo[3].self[0].self[1].self[5].self[2].self[5].self[9].self[5].value - foo[7].self[3].self[1].self[1].value;
+  foo[4].self[2].self[7].self[5].self[5].self[5].self[1].self[4].self[8].self[4].self[1].self[8].self[8].self[6].self[2].value = foo[3].self[0].self[1].self[0].value * foo[4].self[2].self[7].self[7].value;
+  foo[3].self[9].self[5].self[0].self[0].self[9].value = foo[foo[foo[foo[5].value].value].value].value + foo[foo[foo[3].value].value].value - foo[foo[foo[7].value].value].value;
+  foo[2].self[foo[3].value + foo[foo[4].self[5].value].value + 3].value = 7;
+  foo[3].value = foo[4].value + foo[5].value + 3;
 
-    return 0;
+  foogler = foo[foo[foo[foo[foo[foo[foo[foo[foo[foo[foo[foo[foo[foo[foo[foo[foo[foo[foo[foo[foo[foo[foo[foo[foo[foo[foo[foo[foo[foo[foo[foo[foo[foo[foo[foo[foo[foo[foo[foo[foo[foo[foo[foo[foo[foo[foo[foo[foo[foo[foo[foo[foo[foo[foo[foo[foo[foo[foo[foo[foo[foo[foo[foo[foo[foo[foo[foo[foo[foo[foo[foo[foo[foo[foo[foo[foo[foo[foo[foo[foo[foo[foo[foo[foo[foo[foo[foo[foo[foo[foo[foo[2].value].value].value].value].value].value].value].value].value].value].value].value].value].value].value].value].value].value].value].value].value].value].value].value].value].value].value].value].value].value].value].value].value].value].value].value].value].value].value].value].value].value].value].value].value].value].value].value].value].value].value].value].value].value].value].value].value].value].value].value].value].value].value].value].value].value].value].value].value].value].value].value].value].value].value].value].value].value].value].value].value].value].value].value].value].value].value].value].value].value].value].value;
+  
+  k = 0;
+
+  while k < FOOS {
+    print_num(foo[k].value);
+    k = k + 1;
+  }
+
+  print_num(foogler);
+
+  return 10;
+  // EXPECT 2, 1, 6, 8, 0, 5, 4, 3, 7, 9, 2
 }
 "
         ),
-        Ok(0)
+        Ok((10, vec![2, 1, 6, 8, 0, 5, 4, 3, 7, 9, 2]))
     );
 }
