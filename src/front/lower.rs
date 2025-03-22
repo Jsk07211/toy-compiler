@@ -229,8 +229,7 @@ fn lower_funptrs(low: &mut Lower, functions: &Set<Function>) {
 
 /// for each function in a program, lower stmts
 fn lower_function(low: &mut Lower, function: &Function) -> lir::Function {
-    // println!("{:?}", function.prms());
-
+    // println!("FUNCTION: {:?}", function.name);
     // Mark beginning of function
     low.emit_lbl(id("entry"));
     low.locals = function
@@ -373,26 +372,14 @@ fn lower_stmt(low: &mut Lower, stmt: &Stmt, loop_info: Option<(lir::Id, lir::Id)
             let callee = lower_exp(low, &func.callee);
             let args = func.args.iter().map(|arg| lower_exp(low, arg)).collect();
 
-            // Contains return value of function call
-            let mut rettyp = low.type_of(&callee);
-
-            if rettyp.is_ptr() {
-                // Only funptrs need to be deref
-                rettyp = rettyp.deref_ty().unwrap();
-            }
-
-            rettyp = rettyp.ret_ty().unwrap();
-
-            let lhs = low.fresh_non_inner(&rettyp);
-
-            low.locals.insert(lhs, rettyp);
+            // low.locals.insert(lhs, rettyp);
             low.emit_inst(Inst::Call {
-                lhs: Some(lhs),
+                lhs: None,
                 callee,
                 args,
             });
 
-            lhs
+            callee
         }
         Stmt::If { guard, tt, ff } => {
             let guard = lower_exp(low, guard);
@@ -405,6 +392,8 @@ fn lower_stmt(low: &mut Lower, stmt: &Stmt, loop_info: Option<(lir::Id, lir::Id)
                 tt: lbl_tt,
                 ff: lbl_ff,
             });
+
+            low.release(&[guard]);
 
             // Check if branches diverge
             let tt_diverge = is_divergent(tt);
@@ -449,6 +438,8 @@ fn lower_stmt(low: &mut Lower, stmt: &Stmt, loop_info: Option<(lir::Id, lir::Id)
                 ff: lbl_exit,
             });
 
+            low.release(&[guard]);
+
             let body_diverges = is_divergent(body);
             low.emit_lbl(lbl_body);
             lower_stmts(low, body, Some((lbl_head, lbl_exit)));
@@ -485,13 +476,7 @@ fn lower_stmt(low: &mut Lower, stmt: &Stmt, loop_info: Option<(lir::Id, lir::Id)
         }
     };
 
-    low.release(
-        &low.locals
-            .keys()
-            .filter(|&id| id.ne(&res)) // Avoid reusing var with retval
-            .map(|id| *id)
-            .collect::<Vec<lir::Id>>(),
-    );
+    low.release(&low.locals.keys().map(|id| *id).collect::<Vec<lir::Id>>());
 
     res
 }
@@ -531,7 +516,6 @@ fn lower_exp(low: &mut Lower, e: &Exp) -> lir::Id {
                 ast::Place::Deref(exp) => {
                     // Getting value of deref location
                     let src = lower_exp(low, exp);
-                    // println!("DID IT RETURN: {:?}", src);
                     let typ = low.type_of(&src);
 
                     // Creating temp to store value at deref location
@@ -613,8 +597,10 @@ fn lower_exp(low: &mut Lower, e: &Exp) -> lir::Id {
         ast::ExpI::Num(n) => {
             let rhs = n.val();
             let lhs = id(&format!("_const_{}", rhs));
-            low.locals.insert(lhs, Type::int_ty());
-            low.const_insts.push(Inst::Const { lhs, rhs });
+
+            if let None = low.locals.insert(lhs, Type::int_ty()) {
+                low.const_insts.push(Inst::Const { lhs, rhs });
+            }
 
             lhs
         } // Numbers are constants
@@ -723,6 +709,8 @@ fn handle_select(low: &mut Lower, guard: lir::Id, tt: lir::Id, ff: lir::Id) -> l
         ff: lbl_ff,
     });
 
+    low.release(&[guard]);
+
     // Temp for retval of both branches (both branches should have same type)
     let branch_typ = low.type_of(&tt);
     let lhs = low.fresh_non_inner(&branch_typ);
@@ -757,6 +745,8 @@ fn handle_arith(low: &mut Lower, aop: lir::ArithOp, left: lir::Id, right: lir::I
         left,
         right,
     });
+
+    low.release(&[left, right]);
 
     lhs
 }
