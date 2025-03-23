@@ -497,7 +497,7 @@ impl<'prog> Vm<'prog> {
                     return Err(RuntimeError::MalformedStack);
                 };
                 if let Some(lhs) = self.frame.lhs {
-                    caller.env.insert(lhs, self.frame.env[x].clone());
+                    caller.env.insert(lhs, self.lookup(*x).unwrap().clone());
                 }
                 self.frame = caller;
             }

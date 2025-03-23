@@ -1236,168 +1236,50 @@ fn hehe() {
     assert_eq!(
         lower_and_run_capture_output(
             r"
-// binary prefix trees
-
 extern print_num: (int) -> int;
 
-struct node {
-    left: &node,
-    right: &node,
-    parent: &node,
-    value: int
+fn f() -> int {
+  print_num(10);
+  return 0;
 }
 
-struct tree {
-    root: &node,
-    size: int
+fn z() -> int {
+  print_num(29);
+  return 0;
 }
 
-// precondition: n > 0
-fn log2(n: int) -> int {
-    let l: int;
-
-    while n > 1 {
-        l = l + 1;
-        n = n / 2;
-    }
-
-    return l;
+fn r() -> int {
+  return 5;
 }
 
-// precondition: l >= 0
-fn exp2(l: int) -> int {
-    let n: int;
-    n = 1;
-
-    while l > 0 {
-        l = l - 1;
-        n = n * 2;
-    }
-
-    return n;
+fn dd(k: int) -> int {
+  return k * 3;
 }
 
-fn mod(a: int, b: int) -> int {
-    return a - (a / b) * b;
+fn rr(ff: &() -> int) -> &(int) -> int {
+  return dd;
 }
 
-fn getBit(n: int, bit: int) -> int {
-    while bit > 1 {
-        n = n / 2;
-        bit = bit - 1;
-    }
-
-    return n - ((n / 2) * 2) != 0;
-}
-
-fn insert(h: &tree, k: int, v: int) -> int {
-    let parent: &node, node: &node;
-    let next: int, depth: int, bits: int;
-
-    if h.root == nil {
-        if k != 0 {
-            print_num(99);
-            // cause a deliberate crash
-            k = h.root.value;
-        }
-        h.root = new node;
-        h.root.value = v;
-        h.size = 1;
-        return 0;
-    }
-
-    next = k;
-    depth = log2(next);
-    bits = next - exp2(depth);
-
-    node = h.root;
-
-    while depth > 0 {
-        // print_num(1000 + depth * 100 + getBit(bits, depth));
-        if getBit(bits, depth) {
-            if node.right == nil {
-                node.right = new node;
-                node.right.parent = node;
-            }
-            node = node.right;
-        } else {
-            if node.left == nil {
-                node.left = new node;
-                node.left.parent = node;
-            }
-            node = node.left;
-        }
-        depth = depth - 1;
-    }
-
-    node.value = v;
-    
-    return 0;
-}
-
-fn readAndRemove(h: &tree, i: int) -> int {
-    let last: &node;
-    let next: int, depth: int, bits: int;
-
-    //  print_num(10000000);
-
-    depth = log2(i);
-    bits = i - exp2(depth);
-
-    last = h.root;
-    //  print_num(h.size);
-    //  print_num(bits);
-    //  print_num(depth);
-
-    while depth > 0 {
-        // print_num(1000 + depth * 100 + getBit(bits, depth));
-        if getBit(bits, depth) {
-            last = last.right;
-        } else {
-            last = last.left;
-        }
-        depth = depth - 1;
-    }
-
-    // print_num(- i);
-    // print_num(last != nil);
-    // print_num(last == h.root);
-    // print_num(last.parent != nil);
-
-    if last == h.root {
-        h.root = nil;
-        return last.value;
-    }
-
-    if last.parent.left == last {
-        last.parent.left = nil;
-    } else {
-        last.parent.right = nil;
-    }
-
-    return last.value;
+fn bb(ii: &(int) -> int) -> int {
+  return ii(5);
 }
 
 fn main() -> int {
-    let i: int, h: &tree;
-    h = new tree;
-
-    while i < 128 {
-        insert(h, i, i * i);
-        i = i + 1;
-    }
-
-    i = i - 1;
-
-    while i > 0 {
-        print_num(readAndRemove(h, i));
-        i = i - 1;
-    }
-
-    return 0;
+  let g: &[&() -> int];
+  let h: &(&() -> int) -> &(int) -> int;
+  h = rr;
+  g = new [&() -> int];
+  g.* = [&() -> int; 2];
+  g.*[0] = f;
+  g.*[1] = z;
+  g.*[0]();
+  g.*[1]();
+  print_num(bb(h(r)));
+  
+  return 0;
 }
 "
         ),
-        Ok((0, vec![9, 4, 1]))
+        Ok((0, vec![10, 29, 15]))
     );
 }

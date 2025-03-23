@@ -237,12 +237,6 @@ fn lower_function(low: &mut Lower, function: &Function) -> lir::Function {
         .map(|decl| (id(&*decl.name), decl.typ))
         .collect();
 
-    // low.prms = function
-    //     .prms()
-    //     .iter()
-    //     .map(|decl| (id(&*decl.name), decl.typ))
-    //     .collect();
-
     for prm in function.prms().iter() {
         low.prms.push((id(&*prm.name), prm.typ));
     }

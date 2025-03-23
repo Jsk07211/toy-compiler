@@ -1,0 +1,91 @@
+funptr bb: &(&(int) -> int) -> int
+funptr dd: &(int) -> int
+funptr f: &() -> int
+funptr r: &() -> int
+funptr rr: &(&() -> int) -> &(int) -> int
+funptr z: &() -> int
+
+extern print_num: (int) -> int
+
+fn bb(ii:&(int) -> int) -> int {
+let _const_5:int, _tmp1:int
+
+entry:
+  _const_5 = $const 5
+  _tmp1 = $call ii(_const_5)
+  $ret _tmp1
+}
+
+fn dd(k:int) -> int {
+let _const_3:int, _tmp1:int
+
+entry:
+  _const_3 = $const 3
+  _tmp1 = $arith mul k _const_3
+  $ret _tmp1
+}
+
+fn f() -> int {
+let _const_0:int, _const_10:int
+
+entry:
+  _const_0 = $const 0
+  _const_10 = $const 10
+  $call print_num(_const_10)
+  $ret _const_0
+}
+
+fn main() -> int {
+let _const_0:int, _const_1:int, _const_2:int, _inner3:&&() -> int, _tmp1:&[&() -> int], _tmp2:[&() -> int], _tmp4:&() -> int, _tmp5:&(int) -> int, _tmp6:int, g:&[&() -> int], h:&(&() -> int) -> &(int) -> int
+
+entry:
+  _const_0 = $const 0
+  _const_1 = $const 1
+  _const_2 = $const 2
+  h = $copy rr
+  _tmp1 = $alloc_single [&() -> int]
+  g = $copy _tmp1
+  _tmp2 = $alloc_array _const_2 &() -> int
+  $store g _tmp2
+  _tmp2 = $load g
+  _inner3 = $gep _tmp2 _const_0 [true]
+  $store _inner3 f
+  _tmp2 = $load g
+  _inner3 = $gep _tmp2 _const_1 [true]
+  $store _inner3 z
+  _tmp2 = $load g
+  _inner3 = $gep _tmp2 _const_0 [true]
+  _tmp4 = $load _inner3
+  $call _tmp4()
+  _tmp2 = $load g
+  _inner3 = $gep _tmp2 _const_1 [true]
+  _tmp4 = $load _inner3
+  $call _tmp4()
+  _tmp5 = $call h(r)
+  _tmp6 = $call bb(_tmp5)
+  $call print_num(_tmp6)
+  $ret _const_0
+}
+
+fn r() -> int {
+let _const_5:int
+
+entry:
+  _const_5 = $const 5
+  $ret _const_5
+}
+
+fn rr(ff:&() -> int) -> &(int) -> int {
+entry:
+  $ret dd
+}
+
+fn z() -> int {
+let _const_0:int, _const_29:int
+
+entry:
+  _const_0 = $const 0
+  _const_29 = $const 29
+  $call print_num(_const_29)
+  $ret _const_0
+}
