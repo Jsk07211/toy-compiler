@@ -310,16 +310,16 @@ fn lower_stmt(low: &mut Lower, stmt: &Stmt, loop_info: Option<(lir::Id, lir::Id)
                     let dst = lower_exp(low, array);
                     let dst_type = low.type_of(&dst);
 
-                    // Get type of array element
-                    let elem_type = dst_type.deref_ty().unwrap();
-                    let elp_type = Type::ptr_ty(elem_type);
-                    let elp = low.fresh_inner(&elp_type);
-
                     // Pointer arithmetic operation
                     let idx = lower_exp(low, idx);
 
                     // Create temp operand
                     let op = lower_exp(low, rval);
+
+                    // Get type of array element
+                    let elem_type = dst_type.deref_ty().unwrap();
+                    let elp_type = Type::ptr_ty(elem_type);
+                    let elp = low.fresh_inner(&elp_type);
 
                     low.locals.insert(elp, elp_type);
 
@@ -348,12 +348,12 @@ fn lower_stmt(low: &mut Lower, stmt: &Stmt, loop_info: Option<(lir::Id, lir::Id)
                     let fld = id(&*field);
                     let fld_type = *low.structs.get(&sid).unwrap().get(&fld).unwrap();
 
+                    // Create temp operand
+                    let op = lower_exp(low, rval);
+
                     // Get element pointer
                     let elp_type = Type::ptr_ty(fld_type);
                     let elp = low.fresh_inner(&elp_type);
-
-                    // Create temp operand
-                    let op = lower_exp(low, rval);
 
                     low.locals.insert(elp, elp_type);
 
@@ -533,20 +533,17 @@ fn lower_exp(low: &mut Lower, e: &Exp) -> lir::Id {
                     let src = lower_exp(low, array);
                     let src_type = low.type_of(&src);
 
+                    // Pointer arithmetic operation
+                    let idx = lower_exp(low, idx);
+
                     // Get type of array element
                     let elem_type = src_type.deref_ty().unwrap();
-                    // println!("elem_type: {elem_type:?}");
-
-                    // Get element pointer
-                    let elp_type = Type::ptr_ty(elem_type);
-                    // println!("elp_type: {elp_type:?}");
-                    let elp = low.fresh_inner(&elp_type);
-
                     // Contains element referenced by pointer
                     let lhs = low.fresh_non_inner(&elem_type);
 
-                    // Pointer arithmetic operation
-                    let idx = lower_exp(low, idx);
+                    // Get element pointer
+                    let elp_type = Type::ptr_ty(elem_type);
+                    let elp = low.fresh_inner(&elp_type);
 
                     low.locals.insert(elp, elp_type);
                     low.locals.insert(lhs, elem_type);
@@ -578,12 +575,12 @@ fn lower_exp(low: &mut Lower, e: &Exp) -> lir::Id {
                     let fld = id(&*field);
                     let fld_type = *low.structs.get(&sid).unwrap().get(&fld).unwrap();
 
+                    // Contains element referenced by pointer
+                    let lhs = low.fresh_non_inner(&fld_type);
+
                     // Get element pointer
                     let elp_type = Type::ptr_ty(fld_type);
                     let elp = low.fresh_inner(&elp_type);
-
-                    // Contains element referenced by pointer
-                    let lhs = low.fresh_non_inner(&fld_type);
 
                     low.locals.insert(elp, elp_type);
                     low.locals.insert(lhs, fld_type);
@@ -670,6 +667,7 @@ fn lower_exp(low: &mut Lower, e: &Exp) -> lir::Id {
                 amt,
                 typ: *typ,
             });
+            low.release(&[amt]);
 
             lhs
         }
@@ -806,6 +804,7 @@ fn create_cfg(const_insts: &[Inst], tv: &[TvEntry]) -> Map<lir::Id, lir::Block> 
     let mut in_block = false;
 
     for entry in tv {
+        // println!("{entry:?}");
         match entry {
             TvEntry::Inst(inst) if in_block => {
                 // Terminal has not been reached, can continue adding

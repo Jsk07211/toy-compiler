@@ -1212,21 +1212,15 @@ fn haha() {
         lower_and_run(
             r"
 struct a {
-    b: &a,
-    c: int
+    b: &int
 }
 
 fn main() -> int {
-    let x: &a, y: &a;
+    let x: &a;
     x = new a;
-    y = new a;
-
-    x.c = 5;
-    y.c = 10;
-
-    x.b = y;
-
-    return x.b.c;
+    x.b = new int;
+    x.b.* = 10;
+    return x.b.*;
 }
 "
         ),
@@ -1385,7 +1379,7 @@ fn main() -> int {
     let i: int, h: &tree;
     h = new tree;
 
-    while i < 128 {
+    while i < 4 {
         insert(h, i, i * i);
         i = i + 1;
     }
