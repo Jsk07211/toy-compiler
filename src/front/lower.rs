@@ -479,7 +479,13 @@ fn lower_stmt(low: &mut Lower, stmt: &Stmt, loop_info: Option<(lir::Id, lir::Id)
         }
     };
 
-    low.release(&low.locals.keys().map(|id| *id).collect::<Vec<lir::Id>>());
+    low.release(
+        &low.locals
+            .keys()
+            .filter(|&id| id.ne(&res))
+            .map(|id| *id)
+            .collect::<Vec<lir::Id>>(),
+    );
 
     res
 }
@@ -541,15 +547,12 @@ fn lower_exp(low: &mut Lower, e: &Exp) -> lir::Id {
 
                     // Get type of array element
                     let elem_type = src_type.deref_ty().unwrap();
-                    // Contains element referenced by pointer
-                    let lhs = low.fresh_non_inner(&elem_type);
 
                     // Get element pointer
                     let elp_type = Type::ptr_ty(elem_type);
                     let elp = low.fresh_inner(&elp_type);
 
                     low.locals.insert(elp, elp_type);
-                    low.locals.insert(lhs, elem_type);
 
                     low.emit_inst(Inst::Gep {
                         lhs: elp,
@@ -558,6 +561,10 @@ fn lower_exp(low: &mut Lower, e: &Exp) -> lir::Id {
                         checked: true,
                     });
                     low.release(&[src, idx]);
+
+                    // Contains element referenced by pointer
+                    let lhs = low.fresh_non_inner(&elem_type);
+                    low.locals.insert(lhs, elem_type);
                     low.emit_inst(Inst::Load { lhs, src: elp });
                     low.release(&[elp]);
 
@@ -584,11 +591,7 @@ fn lower_exp(low: &mut Lower, e: &Exp) -> lir::Id {
                     let elp_type = Type::ptr_ty(fld_type);
                     let elp = low.fresh_inner(&elp_type);
 
-                    // Contains element referenced by pointer
-                    let lhs = low.fresh_non_inner(&fld_type);
-
                     low.locals.insert(elp, elp_type);
-                    low.locals.insert(lhs, fld_type);
 
                     low.emit_inst(Inst::Gfp {
                         lhs: elp,
@@ -597,6 +600,10 @@ fn lower_exp(low: &mut Lower, e: &Exp) -> lir::Id {
                         fld,
                     });
                     low.release(&[src]);
+
+                    // Contains element referenced by pointer
+                    let lhs = low.fresh_non_inner(&fld_type);
+                    low.locals.insert(lhs, fld_type);
                     low.emit_inst(Inst::Load { lhs, src: elp });
                     low.release(&[elp]);
 
