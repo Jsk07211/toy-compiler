@@ -21,7 +21,7 @@ pub fn lower(prog: ast::Program<Validated>) -> lir::Program {
     let functions: Map<lir::Id, lir::Function> = prog
         .functions()
         .iter()
-        .map(|function| (id(&*function.name), lower_function(&mut low, function)))
+        .map(|function| (id(&function.name), lower_function(&mut low, function)))
         .collect();
 
     lir::Program::try_new(low.funptrs, low.structs, low.externs, functions).unwrap()
@@ -217,7 +217,7 @@ fn lower_funptrs(low: &mut Lower, functions: &Set<Function>) {
         if &*function.name != "main" {
             // Only non-main functions are global function pointers
             low.funptrs.insert(
-                id(&*function.name),
+                id(&function.name),
                 Type::ptr_ty(Type::fn_ty(
                     function.prms().iter().map(|prm| prm.typ).collect(),
                     function.rettyp,
@@ -234,13 +234,13 @@ fn lower_function(low: &mut Lower, function: &Function) -> lir::Function {
     low.locals = function
         .locals()
         .iter()
-        .map(|decl| (id(&*decl.name), decl.typ))
+        .map(|decl| (id(&decl.name), decl.typ))
         .collect();
 
     low.prms = function
         .prms()
         .iter()
-        .map(|decl| (id(&*decl.name), decl.typ))
+        .map(|decl| (id(&decl.name), decl.typ))
         .collect();
 
     // We do not begin in a loop, so no loop info is provided
@@ -252,7 +252,7 @@ fn lower_function(low: &mut Lower, function: &Function) -> lir::Function {
 
     // Create function
     let func = lir::Function::try_new(
-        id(&*function.name),
+        id(&function.name),
         low.prms.clone(),
         function.rettyp,
         low.locals.clone(),
@@ -284,7 +284,7 @@ fn lower_stmt(low: &mut Lower, stmt: &Stmt, loop_info: Option<(lir::Id, lir::Id)
         Stmt::Assign(lval, rval) => {
             match lval {
                 ast::Place::Id(identifier) => {
-                    let lhs = id(&*identifier);
+                    let lhs = id(&identifier);
                     let rhs = lower_exp(low, rval);
 
                     low.emit_inst(Inst::Copy { lhs, rhs });
@@ -347,10 +347,10 @@ fn lower_stmt(low: &mut Lower, stmt: &Stmt, loop_info: Option<(lir::Id, lir::Id)
                     while dst_type.is_ptr() {
                         dst_type = dst_type.deref_ty().unwrap();
                     }
-                    let sid = id(&*dst_type.struct_id().unwrap());
+                    let sid = id(&dst_type.struct_id().unwrap());
 
                     // Get field id and type
-                    let fld = id(&*field);
+                    let fld = id(&field);
                     let fld_type = *low.structs.get(&sid).unwrap().get(&fld).unwrap();
 
                     // Create temp operand
@@ -383,7 +383,7 @@ fn lower_stmt(low: &mut Lower, stmt: &Stmt, loop_info: Option<(lir::Id, lir::Id)
             low.emit_inst(Inst::Call {
                 lhs: None,
                 callee,
-                args: args,
+                args,
             });
 
             callee
@@ -491,12 +491,7 @@ fn is_divergent(stmts: &[Stmt]) -> bool {
     let mut diverges = false;
 
     for stmt in stmts {
-        diverges = match stmt {
-            Stmt::Break => true,
-            Stmt::Continue => true,
-            Stmt::Return(_) => true,
-            _ => false,
-        };
+        diverges = matches!(stmt, Stmt::Break | Stmt::Continue | Stmt::Return(_));
 
         if diverges {
             break;
@@ -514,7 +509,7 @@ fn lower_exp(low: &mut Lower, e: &Exp) -> lir::Id {
     match &**e {
         ast::ExpI::Val(place) => {
             match place {
-                ast::Place::Id(identifier) => id(&*identifier),
+                ast::Place::Id(identifier) => id(&identifier),
                 // For these cases, assign the values to a temp value and return id of tmp
                 // Eg: _tmp1 = $load y; x = $copy _tmp1;
                 ast::Place::Deref(exp) => {
@@ -573,10 +568,10 @@ fn lower_exp(low: &mut Lower, e: &Exp) -> lir::Id {
                     while src_type.is_ptr() {
                         src_type = src_type.deref_ty().unwrap();
                     }
-                    let sid = id(&*src_type.struct_id().unwrap());
+                    let sid = id(&src_type.struct_id().unwrap());
 
                     // Get field id and type
-                    let fld = id(&*field);
+                    let fld = id(&field);
                     let fld_type = *low.structs.get(&sid).unwrap().get(&fld).unwrap();
 
                     // Get element pointer
@@ -607,7 +602,7 @@ fn lower_exp(low: &mut Lower, e: &Exp) -> lir::Id {
             let rhs = n.val();
             let lhs = id(&format!("_const_{}", rhs));
 
-            if let None = low.locals.insert(lhs, Type::int_ty()) {
+            if low.locals.insert(lhs, Type::int_ty()).is_none() {
                 low.const_insts.push(Inst::Const { lhs, rhs });
             }
 
