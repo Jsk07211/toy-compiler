@@ -145,12 +145,12 @@ fn main() -> int {
     let i: int, h: &tree;
     h = new tree;
 
-    while i < 1 {
+    while i < 4 {
         insert(h, i, i * i);
         i = i + 1;
     }
 
-    i = i + 1;
+    i = i - 1;
 
     while i > 0 {
         print_num(readAndRemove(h, i));

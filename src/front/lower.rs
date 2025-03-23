@@ -526,6 +526,7 @@ fn lower_exp(low: &mut Lower, e: &Exp) -> lir::Id {
 
                     low.locals.insert(lhs, typ);
                     low.emit_inst(Inst::Load { lhs, src });
+                    low.release(&[src]);
 
                     lhs
                 }
@@ -579,12 +580,12 @@ fn lower_exp(low: &mut Lower, e: &Exp) -> lir::Id {
                     let fld = id(&*field);
                     let fld_type = *low.structs.get(&sid).unwrap().get(&fld).unwrap();
 
-                    // Contains element referenced by pointer
-                    let lhs = low.fresh_non_inner(&fld_type);
-
                     // Get element pointer
                     let elp_type = Type::ptr_ty(fld_type);
                     let elp = low.fresh_inner(&elp_type);
+
+                    // Contains element referenced by pointer
+                    let lhs = low.fresh_non_inner(&fld_type);
 
                     low.locals.insert(elp, elp_type);
                     low.locals.insert(lhs, fld_type);
@@ -775,6 +776,8 @@ fn handle_cmp(low: &mut Lower, rop: lir::RelOp, left: lir::Id, right: lir::Id) -
         left,
         right,
     });
+
+    low.release(&[left, right]);
 
     lhs
 }

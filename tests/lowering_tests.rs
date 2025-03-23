@@ -1379,7 +1379,7 @@ fn main() -> int {
     let i: int, h: &tree;
     h = new tree;
 
-    while i < 3 {
+    while i < 4 {
         insert(h, i, i * i);
         i = i + 1;
     }
