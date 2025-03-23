@@ -1236,50 +1236,76 @@ fn hehe() {
     assert_eq!(
         lower_and_run_capture_output(
             r"
+struct stack {
+  val: int,
+  next: &stack 
+}
+
+// a and b is equivalent to a ? b : 0.
+// a or b is equivalent to a ? a : b. You need to make sure that you calculate a only once.
+// 0 is false, not 0 is true.
+
+
 extern print_num: (int) -> int;
 
-fn f() -> int {
-  print_num(10);
+fn peek(s: &&stack) -> int {
+  return s.*.val;
+}
+
+fn push(s: &&stack, val: int) -> int {
+  let s_new: &stack;
+  s_new = new stack; // allocate new stack
+
+  s_new.next = s.*;
+  s_new.val = val;
+  s.* = s_new;
   return 0;
 }
 
-fn z() -> int {
-  print_num(29);
-  return 0;
-}
+fn pop(s: &&stack) -> int {
+  let t: int;
+  
+  t = s.*.val;
+  s.* = s.*.next;
 
-fn r() -> int {
-  return 5;
-}
-
-fn dd(k: int) -> int {
-  return k * 3;
-}
-
-fn rr(ff: &() -> int) -> &(int) -> int {
-  return dd;
-}
-
-fn bb(ii: &(int) -> int) -> int {
-  return ii(5);
+  return t;
 }
 
 fn main() -> int {
-  let g: &[&() -> int];
-  let h: &(&() -> int) -> &(int) -> int;
-  h = rr;
-  g = new [&() -> int];
-  g.* = [&() -> int; 2];
-  g.*[0] = f;
-  g.*[1] = z;
-  g.*[0]();
-  g.*[1]();
-  print_num(bb(h(r)));
-  
-  return 0;
+
+  // s is essentially a head pointer
+
+  let s: &&stack; // we use pointer of pointer to modify what the head pointer points to within function scopes
+  let t: int;
+
+  let a: int;
+  let b: int;
+
+  s = new &stack;
+  s.* = new stack;
+
+  push(s, 1342);
+  push(s, 767);
+  push(s, 331);
+  push(s, 43421);
+  push(s, 5231);
+
+  push(s, pop(s) + pop(s) or 1); // push 43421 + 5231
+  print_num(peek(s)); // EXPECT 48652
+
+  push(s, pop(s) - pop(s) or 0); // push 48652 - 331
+  print_num(peek(s)); // EXPECT 48321
+
+  push(s, pop(s) / pop(s)); // push 48321 / 767
+  print_num(peek(s)); // EXPECT 63
+
+  push(s, pop(s) * pop(s)); // push 63 * 1342
+  print_num(peek(s)); // EXPECT 84546
+
+  return pop(s) and 1;
 }
 "
         ),
-        Ok((0, vec![10, 29, 15]))
+        Ok((1, vec![48652, 48321, 63, 84546]))
     );
 }

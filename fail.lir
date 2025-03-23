@@ -1,0 +1,126 @@
+funptr peek: &(&&stack) -> int
+funptr pop: &(&&stack) -> int
+funptr push: &(&&stack, int) -> int
+
+struct stack {
+  next: &stack
+  val: int
+}
+
+extern print_num: (int) -> int
+
+fn main() -> int {
+let _const_0:int, _const_1:int, _const_1342:int, _const_331:int, _const_43421:int, _const_5231:int, _const_767:int, _tmp1:&&stack, _tmp2:&stack, _tmp3:int, _tmp4:int, _tmp5:int, a:int, b:int, s:&&stack, t:int
+
+entry:
+  _const_0 = $const 0
+  _const_1 = $const 1
+  _const_1342 = $const 1342
+  _const_331 = $const 331
+  _const_43421 = $const 43421
+  _const_5231 = $const 5231
+  _const_767 = $const 767
+  _tmp1 = $alloc_single &stack
+  s = $copy _tmp1
+  _tmp2 = $alloc_single stack
+  $store s _tmp2
+  $call push(s, _const_1342)
+  $call push(s, _const_767)
+  $call push(s, _const_331)
+  $call push(s, _const_43421)
+  $call push(s, _const_5231)
+  _tmp3 = $call pop(s)
+  _tmp4 = $call pop(s)
+  _tmp5 = $arith add _tmp3 _tmp4
+  _tmp4 = $copy _tmp5
+  $branch _tmp4 lbl2 lbl1
+
+lbl1:
+  _tmp4 = $copy _const_1
+  $jump lbl2
+
+lbl2:
+  $call push(s, _tmp4)
+  _tmp4 = $call peek(s)
+  $call print_num(_tmp4)
+  _tmp4 = $call pop(s)
+  _tmp5 = $call pop(s)
+  _tmp3 = $arith sub _tmp4 _tmp5
+  _tmp5 = $copy _tmp3
+  $branch _tmp5 lbl4 lbl3
+
+lbl3:
+  _tmp5 = $copy _const_0
+  $jump lbl4
+
+lbl4:
+  $call push(s, _tmp5)
+  _tmp5 = $call peek(s)
+  $call print_num(_tmp5)
+  _tmp5 = $call pop(s)
+  _tmp3 = $call pop(s)
+  _tmp4 = $arith div _tmp5 _tmp3
+  $call push(s, _tmp4)
+  _tmp4 = $call peek(s)
+  $call print_num(_tmp4)
+  _tmp4 = $call pop(s)
+  _tmp3 = $call pop(s)
+  _tmp5 = $arith mul _tmp4 _tmp3
+  $call push(s, _tmp5)
+  _tmp5 = $call peek(s)
+  $call print_num(_tmp5)
+  _tmp5 = $call pop(s)
+  $branch _tmp5 lbl5 lbl6
+
+lbl5:
+  _tmp5 = $copy _const_1
+  $jump lbl7
+
+lbl6:
+  _tmp5 = $copy _const_0
+  $jump lbl7
+
+lbl7:
+  $ret _tmp5
+}
+
+fn peek(s:&&stack) -> int {
+let _inner2:&int, _tmp1:&stack, _tmp3:int
+
+entry:
+  _tmp1 = $load s
+  _inner2 = $gfp _tmp1 stack::val
+  _tmp3 = $load _inner2
+  $ret _tmp3
+}
+
+fn pop(s:&&stack) -> int {
+let _inner2:&int, _inner4:&&stack, _tmp1:&stack, _tmp3:int, t:int
+
+entry:
+  _tmp1 = $load s
+  _inner2 = $gfp _tmp1 stack::val
+  _tmp3 = $load _inner2
+  t = $copy _tmp3
+  _tmp1 = $load s
+  _inner4 = $gfp _tmp1 stack::next
+  _tmp1 = $load _inner4
+  $store s _tmp1
+  $ret t
+}
+
+fn push(s:&&stack, val:int) -> int {
+let _const_0:int, _inner2:&&stack, _inner3:&int, _tmp1:&stack, s_new:&stack
+
+entry:
+  _const_0 = $const 0
+  _tmp1 = $alloc_single stack
+  s_new = $copy _tmp1
+  _tmp1 = $load s
+  _inner2 = $gfp s_new stack::next
+  $store _inner2 _tmp1
+  _inner3 = $gfp s_new stack::val
+  $store _inner3 val
+  $store s s_new
+  $ret _const_0
+}
