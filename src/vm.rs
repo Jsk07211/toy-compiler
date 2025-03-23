@@ -281,6 +281,7 @@ impl<'prog> Vm<'prog> {
 
     fn step_inst(&mut self, inst: &Inst) -> Result<()> {
         use Inst::*;
+        println!("{inst:?}");
         match inst {
             AllocArray { lhs, amt, typ } => {
                 let n_elem = self.lookup(*amt)?.get_int()?;

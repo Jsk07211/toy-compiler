@@ -1,9 +1,9 @@
 funptr exp2: &(int) -> int
 funptr getBit: &(int, int) -> int
-funptr insert: &(&tree, int, int) -> int
+funptr insert: &(int, int, &tree) -> int
 funptr log2: &(int) -> int
 funptr mod: &(int, int) -> int
-funptr readAndRemove: &(&tree, int) -> int
+funptr readAndRemove: &(int, &tree) -> int
 
 struct node {
   left: &node
@@ -44,7 +44,7 @@ lbl3:
   $ret n
 }
 
-fn getBit(bit:int, n:int) -> int {
+fn getBit(n:int, bit:int) -> int {
 let _const_0:int, _const_1:int, _const_2:int, _tmp1:int, _tmp2:int
 
 entry:
@@ -72,7 +72,7 @@ lbl3:
   $ret _tmp2
 }
 
-fn insert(h:&tree, k:int, v:int) -> int {
+fn insert(v:int, k:int, h:&tree) -> int {
 let _const_0:int, _const_1:int, _const_99:int, _inner1:&&node, _inner4:&int, _tmp2:&node, _tmp3:int, _tmp5:int, bits:int, depth:int, next:int, node:&node, parent:&node
 
 entry:
@@ -187,7 +187,7 @@ lbl7:
   $branch _tmp5 lbl8 lbl9
 
 lbl8:
-  _tmp5 = $call getBit(bits, depth)
+  _tmp5 = $call getBit(depth, bits)
   $branch _tmp5 lbl10 lbl11
 
 lbl9:
@@ -236,7 +236,7 @@ lbl1:
 
 lbl2:
   _tmp2 = $arith mul i i
-  $call insert(h, i, _tmp2)
+  $call insert(_tmp2, i, h)
   _tmp2 = $arith add i _const_1
   i = $copy _tmp2
   $jump lbl1
@@ -251,7 +251,7 @@ lbl4:
   $branch _tmp2 lbl5 lbl6
 
 lbl5:
-  _tmp2 = $call readAndRemove(h, i)
+  _tmp2 = $call readAndRemove(i, h)
   $call print_num(_tmp2)
   _tmp2 = $arith sub i _const_1
   i = $copy _tmp2
@@ -261,7 +261,7 @@ lbl6:
   $ret _const_0
 }
 
-fn mod(a:int, b:int) -> int {
+fn mod(b:int, a:int) -> int {
 let _tmp1:int, _tmp2:int
 
 entry:
@@ -271,7 +271,7 @@ entry:
   $ret _tmp1
 }
 
-fn readAndRemove(h:&tree, i:int) -> int {
+fn readAndRemove(i:int, h:&tree) -> int {
 let _const_0:int, _const_1:int, _inner3:&&node, _inner5:&int, _tmp1:int, _tmp2:int, _tmp4:&node, bits:int, depth:int, last:&node, next:int
 
 entry:
@@ -311,7 +311,7 @@ lbl12:
   $ret _tmp2
 
 lbl2:
-  _tmp2 = $call getBit(bits, depth)
+  _tmp2 = $call getBit(depth, bits)
   $branch _tmp2 lbl4 lbl5
 
 lbl3:

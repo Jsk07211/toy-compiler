@@ -171,6 +171,7 @@ impl Lower {
             *self
                 .prms
                 .iter()
+                .rev()
                 .find_map(|(id, typ)| if id == x { Some(typ) } else { None })
                 .unwrap()
         }
@@ -219,7 +220,7 @@ fn lower_funptrs(low: &mut Lower, functions: &Set<Function>) {
             low.funptrs.insert(
                 id(&*function.name),
                 Type::ptr_ty(Type::fn_ty(
-                    function.prms().iter().map(|prm| prm.typ).collect(),
+                    function.prms().iter().rev().map(|prm| prm.typ).collect(),
                     function.rettyp,
                 )),
             );
@@ -241,6 +242,7 @@ fn lower_function(low: &mut Lower, function: &Function) -> lir::Function {
     low.prms = function
         .prms()
         .iter()
+        .rev()
         .map(|decl| (id(&*decl.name), decl.typ))
         .collect();
 
