@@ -284,7 +284,7 @@ fn lower_stmt(low: &mut Lower, stmt: &Stmt, loop_info: Option<(lir::Id, lir::Id)
         Stmt::Assign(lval, rval) => {
             match lval {
                 ast::Place::Id(identifier) => {
-                    let lhs = id(&identifier);
+                    let lhs = id(identifier);
                     let rhs = lower_exp(low, rval);
 
                     low.emit_inst(Inst::Copy { lhs, rhs });
@@ -350,7 +350,7 @@ fn lower_stmt(low: &mut Lower, stmt: &Stmt, loop_info: Option<(lir::Id, lir::Id)
                     let sid = id(&dst_type.struct_id().unwrap());
 
                     // Get field id and type
-                    let fld = id(&field);
+                    let fld = id(field);
                     let fld_type = *low.structs.get(&sid).unwrap().get(&fld).unwrap();
 
                     // Create temp operand
@@ -509,7 +509,7 @@ fn lower_exp(low: &mut Lower, e: &Exp) -> lir::Id {
     match &**e {
         ast::ExpI::Val(place) => {
             match place {
-                ast::Place::Id(identifier) => id(&identifier),
+                ast::Place::Id(identifier) => id(identifier),
                 // For these cases, assign the values to a temp value and return id of tmp
                 // Eg: _tmp1 = $load y; x = $copy _tmp1;
                 ast::Place::Deref(exp) => {
@@ -571,7 +571,7 @@ fn lower_exp(low: &mut Lower, e: &Exp) -> lir::Id {
                     let sid = id(&src_type.struct_id().unwrap());
 
                     // Get field id and type
-                    let fld = id(&field);
+                    let fld = id(field);
                     let fld_type = *low.structs.get(&sid).unwrap().get(&fld).unwrap();
 
                     // Get element pointer
