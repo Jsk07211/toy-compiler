@@ -216,7 +216,9 @@ fn parse_program(parser: &mut Parser) -> Result<Program<Unvalidated>, ParseError
 fn parse_struct(parser: &mut Parser) -> Result<Struct, ParseError> {
     Ok(Struct::try_new(
         Identifier::try_new(parser.expect(Tk::Id)?)?,
-        get_list_decl(parser, (Tk::OpenBrace, Tk::CloseBrace))?.into_iter().collect(),
+        get_list_decl(parser, (Tk::OpenBrace, Tk::CloseBrace))?
+            .into_iter()
+            .collect(),
     )?)
 }
 

@@ -229,7 +229,6 @@ fn lower_funptrs(low: &mut Lower, functions: &Set<Function>) {
 
 /// for each function in a program, lower stmts
 fn lower_function(low: &mut Lower, function: &Function) -> lir::Function {
-    // println!("FUNCTION: {:?}", function.name);
     // Mark beginning of function
     low.emit_lbl(id("entry"));
     low.locals = function
@@ -285,7 +284,6 @@ fn lower_stmts(low: &mut Lower, stmts: &[Stmt], loop_info: Option<(lir::Id, lir:
 ///
 /// Returns id of a variable where value is stored or converging label
 fn lower_stmt(low: &mut Lower, stmt: &Stmt, loop_info: Option<(lir::Id, lir::Id)>) -> lir::Id {
-    // println!("STMT: {:?}", stmt);
     let res = match stmt {
         Stmt::Assign(lval, rval) => {
             match lval {
@@ -378,11 +376,7 @@ fn lower_stmt(low: &mut Lower, stmt: &Stmt, loop_info: Option<(lir::Id, lir::Id)
         }
         Stmt::Call(func) => {
             let callee = lower_exp(low, &func.callee);
-            let args = func
-                .args
-                .iter()
-                .map(|arg| lower_exp(low, arg))
-                .collect();
+            let args = func.args.iter().map(|arg| lower_exp(low, arg)).collect();
 
             // low.locals.insert(lhs, rettyp);
             low.emit_inst(Inst::Call {
@@ -524,7 +518,6 @@ fn is_divergent(stmts: &[Stmt]) -> bool {
 ///
 /// Returns id of variable holding result of this expression
 fn lower_exp(low: &mut Lower, e: &Exp) -> lir::Id {
-    // println!("{:?}", e);
     match &**e {
         ast::ExpI::Val(place) => {
             match place {
@@ -690,11 +683,7 @@ fn lower_exp(low: &mut Lower, e: &Exp) -> lir::Id {
         }
         ast::ExpI::Call(func) => {
             let callee = lower_exp(low, &func.callee);
-            let args = func
-                .args
-                .iter()
-                .map(|arg| lower_exp(low, arg))
-                .collect();
+            let args = func.args.iter().map(|arg| lower_exp(low, arg)).collect();
 
             // Contains return value of function call
             let mut rettyp = low.type_of(&callee);
@@ -827,7 +816,6 @@ fn create_cfg(const_insts: &[Inst], tv: &[TvEntry]) -> Map<lir::Id, lir::Block> 
     let mut in_block = false;
 
     for entry in tv {
-        // println!("{entry:?}");
         match entry {
             TvEntry::Inst(inst) if in_block => {
                 // Terminal has not been reached, can continue adding
