@@ -1,4 +1,3 @@
-// Run using cmd: cargo run --bin cflat -- -o lir-json extern.cb
 // binary prefix trees
 
 extern print_num: (int) -> int;
@@ -145,7 +144,7 @@ fn main() -> int {
     let i: int, h: &tree;
     h = new tree;
 
-    while i < 4 {
+    while i < 128 {
         insert(h, i, i * i);
         i = i + 1;
     }

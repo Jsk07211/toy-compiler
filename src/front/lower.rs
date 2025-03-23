@@ -248,6 +248,7 @@ fn lower_function(low: &mut Lower, function: &Function) -> lir::Function {
     lower_stmts(low, &function.stmts, None);
 
     // Create blocks from tv
+    low.const_insts.sort();
     let body = create_cfg(&low.const_insts, &low.tv);
 
     // Create function
@@ -301,6 +302,7 @@ fn lower_stmt(low: &mut Lower, stmt: &Stmt, loop_info: Option<(lir::Id, lir::Id)
 
                     // Store value of op into dst
                     low.emit_inst(Inst::Store { dst, op });
+                    low.release(&[op]);
 
                     dst
                 }
@@ -331,6 +333,7 @@ fn lower_stmt(low: &mut Lower, stmt: &Stmt, loop_info: Option<(lir::Id, lir::Id)
                     });
                     low.release(&[dst, idx]);
                     low.emit_inst(Inst::Store { dst: elp, op });
+                    low.release(&[elp]);
 
                     elp
                 }
@@ -338,24 +341,20 @@ fn lower_stmt(low: &mut Lower, stmt: &Stmt, loop_info: Option<(lir::Id, lir::Id)
                     // Writing to field location
                     // Calculate the pointer to the element
                     let dst = lower_exp(low, ptr);
-                    // println!("{:?}", dst);
                     // Pointer to struct
                     let dst_type = low.type_of(&dst);
 
                     // Get id of struct
                     let sid = id(&*dst_type.deref_ty().unwrap().struct_id().unwrap());
-
                     // Get field id and type
                     let fld = id(&*field);
                     let fld_type = *low.structs.get(&sid).unwrap().get(&fld).unwrap();
-
                     // Create temp operand
                     let op = lower_exp(low, rval);
 
                     // Get element pointer
                     let elp_type = Type::ptr_ty(fld_type);
                     let elp = low.fresh_inner(&elp_type);
-
                     low.locals.insert(elp, elp_type);
 
                     low.emit_inst(Inst::Gfp {
@@ -364,8 +363,10 @@ fn lower_stmt(low: &mut Lower, stmt: &Stmt, loop_info: Option<(lir::Id, lir::Id)
                         sid,
                         fld,
                     });
-                    low.release(&[dst]);
+                    low.release(&[dst, sid, fld]);
+
                     low.emit_inst(Inst::Store { dst: elp, op });
+                    low.release(&[elp]);
 
                     elp
                 }
@@ -373,7 +374,12 @@ fn lower_stmt(low: &mut Lower, stmt: &Stmt, loop_info: Option<(lir::Id, lir::Id)
         }
         Stmt::Call(func) => {
             let callee = lower_exp(low, &func.callee);
-            let args = func.args.iter().map(|arg| lower_exp(low, arg)).collect();
+            let args = func
+                .args
+                .iter()
+                .rev()
+                .map(|arg| lower_exp(low, arg))
+                .collect();
 
             // low.locals.insert(lhs, rettyp);
             low.emit_inst(Inst::Call {
@@ -532,7 +538,6 @@ fn lower_exp(low: &mut Lower, e: &Exp) -> lir::Id {
 
                     low.locals.insert(lhs, typ);
                     low.emit_inst(Inst::Load { lhs, src });
-                    low.release(&[src]);
 
                     lhs
                 }
@@ -560,23 +565,18 @@ fn lower_exp(low: &mut Lower, e: &Exp) -> lir::Id {
                         idx,
                         checked: true,
                     });
-                    low.release(&[src, idx]);
 
                     // Contains element referenced by pointer
                     let lhs = low.fresh_non_inner(&elem_type);
                     low.locals.insert(lhs, elem_type);
                     low.emit_inst(Inst::Load { lhs, src: elp });
-                    low.release(&[elp]);
 
                     lhs
                 }
                 ast::Place::FieldAccess { ptr, field } => {
-                    // Writing to field location
+                    // Reading from field location
                     // Calculate the pointer to the element
                     let src = lower_exp(low, ptr);
-
-                    // println!("{:?}", src);
-
                     // Pointer to struct
                     let src_type = low.type_of(&src);
 
@@ -599,7 +599,7 @@ fn lower_exp(low: &mut Lower, e: &Exp) -> lir::Id {
                         sid,
                         fld,
                     });
-                    low.release(&[src]);
+                    low.release(&[src, sid, fld]);
 
                     // Contains element referenced by pointer
                     let lhs = low.fresh_non_inner(&fld_type);
@@ -687,7 +687,12 @@ fn lower_exp(low: &mut Lower, e: &Exp) -> lir::Id {
         }
         ast::ExpI::Call(func) => {
             let callee = lower_exp(low, &func.callee);
-            let args = func.args.iter().map(|arg| lower_exp(low, arg)).collect();
+            let args = func
+                .args
+                .iter()
+                .rev()
+                .map(|arg| lower_exp(low, arg))
+                .collect();
 
             // Contains return value of function call
             let mut rettyp = low.type_of(&callee);
