@@ -329,6 +329,7 @@ fn lower_stmt(low: &mut Lower, stmt: &Stmt, loop_info: Option<(lir::Id, lir::Id)
                         idx,
                         checked: true,
                     });
+                    low.release(&[dst, idx]);
                     low.emit_inst(Inst::Store { dst: elp, op });
 
                     elp
@@ -363,6 +364,7 @@ fn lower_stmt(low: &mut Lower, stmt: &Stmt, loop_info: Option<(lir::Id, lir::Id)
                         sid,
                         fld,
                     });
+                    low.release(&[dst]);
                     low.emit_inst(Inst::Store { dst: elp, op });
 
                     elp
@@ -554,7 +556,9 @@ fn lower_exp(low: &mut Lower, e: &Exp) -> lir::Id {
                         idx,
                         checked: true,
                     });
+                    low.release(&[src, idx]);
                     low.emit_inst(Inst::Load { lhs, src: elp });
+                    low.release(&[elp]);
 
                     lhs
                 }
@@ -591,7 +595,9 @@ fn lower_exp(low: &mut Lower, e: &Exp) -> lir::Id {
                         sid,
                         fld,
                     });
+                    low.release(&[src]);
                     low.emit_inst(Inst::Load { lhs, src: elp });
+                    low.release(&[elp]);
 
                     lhs
                 }

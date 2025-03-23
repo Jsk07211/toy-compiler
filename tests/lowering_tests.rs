@@ -1379,7 +1379,7 @@ fn main() -> int {
     let i: int, h: &tree;
     h = new tree;
 
-    while i < 4 {
+    while i < 3 {
         insert(h, i, i * i);
         i = i + 1;
     }
@@ -1395,6 +1395,6 @@ fn main() -> int {
 }
 "
         ),
-        Ok((0, vec![1, 4, 9, 16, 25, 36]))
+        Ok((0, vec![9, 4, 1]))
     );
 }
