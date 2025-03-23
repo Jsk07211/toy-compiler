@@ -171,7 +171,6 @@ impl Lower {
             *self
                 .prms
                 .iter()
-                .rev()
                 .find_map(|(id, typ)| if id == x { Some(typ) } else { None })
                 .unwrap()
         }
@@ -220,7 +219,7 @@ fn lower_funptrs(low: &mut Lower, functions: &Set<Function>) {
             low.funptrs.insert(
                 id(&*function.name),
                 Type::ptr_ty(Type::fn_ty(
-                    function.prms().iter().rev().map(|prm| prm.typ).collect(),
+                    function.prms().iter().map(|prm| prm.typ).collect(),
                     function.rettyp,
                 )),
             );
@@ -239,12 +238,15 @@ fn lower_function(low: &mut Lower, function: &Function) -> lir::Function {
         .map(|decl| (id(&*decl.name), decl.typ))
         .collect();
 
-    low.prms = function
-        .prms()
-        .iter()
-        .rev()
-        .map(|decl| (id(&*decl.name), decl.typ))
-        .collect();
+    // low.prms = function
+    //     .prms()
+    //     .iter()
+    //     .map(|decl| (id(&*decl.name), decl.typ))
+    //     .collect();
+
+    for prm in function.prms().iter() {
+        low.prms.push((id(&*prm.name), prm.typ));
+    }
 
     // We do not begin in a loop, so no loop info is provided
     lower_stmts(low, &function.stmts, None);
@@ -379,7 +381,6 @@ fn lower_stmt(low: &mut Lower, stmt: &Stmt, loop_info: Option<(lir::Id, lir::Id)
             let args = func
                 .args
                 .iter()
-                .rev()
                 .map(|arg| lower_exp(low, arg))
                 .collect();
 
@@ -692,7 +693,6 @@ fn lower_exp(low: &mut Lower, e: &Exp) -> lir::Id {
             let args = func
                 .args
                 .iter()
-                .rev()
                 .map(|arg| lower_exp(low, arg))
                 .collect();
 
