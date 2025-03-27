@@ -96,10 +96,11 @@ invalid_array_length_msg:
         writeln!(
             &mut w,
             r#"
-    sd fp, (sp)
+    sd fp, -16(sp)
+    sd ra, -8(sp)
     addi fp, sp, 0
     addi sp, sp, {}"#,
-            -f.stack_space,
+            -(f.stack_space + f.stack_space_needed_for_calls),
         )?;
         for (i, r) in f.used_registers.iter().enumerate() {
             writeln!(
@@ -133,10 +134,11 @@ invalid_array_length_msg:
             &mut w,
             r#"
     addi sp, sp, {}
-    ld fp, (sp)
+    ld ra, -8(sp)
+    ld fp, -16(sp)
     jr ra
 "#,
-            f.stack_space
+            f.stack_space + f.stack_space_needed_for_calls,
         )?;
 
         Ok(())

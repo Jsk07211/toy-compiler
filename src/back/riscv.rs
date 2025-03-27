@@ -172,8 +172,8 @@
 //!
 //! ## Passing return values
 //!
-//! Functions in CFlat return a single word. So, we ignore all other parts of
-//! the RISC-V ABI.  The return value is passed through a0.
+//! Functions in CFlat return a single word or nothing. So, we ignore all other
+//! parts of the RISC-V ABI.  The return value is passed through a0.
 //!
 //! # Registers
 //!
@@ -200,7 +200,7 @@
 //! - code_gen is permitted to use t0--t3 as long as their use don't span calls
 //!   (and, ideally LIR instructions).
 //! - t4 and t5 are reserved for register allocation.
-//! - t6 are not used.
+//! - t6 is reserved for asm_out.
 #![allow(dead_code)]
 
 pub mod asm_out;
@@ -669,7 +669,12 @@ struct BasicBlock<R: Register> {
 struct Function<R: Register> {
     id: Id,
     basic_blocks: Map<Id, BasicBlock<R>>,
+    /// Stack space used by this function (except for calls, see below).
     stack_space: i32,
+    /// Maximum stack space calls from this function.  If you calculate this
+    /// correctly, then you don't need to update `sp` when making a function
+    /// call.
+    stack_space_needed_for_calls: i32,
     /// Callee-saved registers used by this function.  This is used for
     /// generating register save/restore code in function prologue/epilogue.
     used_registers: Vec<R>,
