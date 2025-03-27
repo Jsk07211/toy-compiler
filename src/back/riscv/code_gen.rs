@@ -323,30 +323,12 @@ impl CodeGen {
         //
         // 1. For array allocations only:
         //    - check if the array length is valid (positive, <= max array length).
-        // 2. lhs = alloc(num_elems + header size)
+        // 2. lhs = alloc(num_elems + WORD_SIZE)
         // 3. store header -> lhs
         // 4. make lhs point to the start of the first element's data.
         //
-        // header size = 1 for singletons, 2 for arrays (length + header).
-        //
         // After the execution of this instruction, the memory should look like:
         //
-        // For objects:
-        //
-        //        +--------+
-        //        | header |
-        //        +--------+
-        // lhs -> | field1 |  <-+
-        //        +--------+    |
-        //        | ...    |    |  all of these are zero-initialized by runtime.
-        //        +--------+    |
-        //        | fieldN |    |
-        //        +--------+  <-+
-        //
-        // For arrays:
-        //
-        //        +--------+
-        //        | length |
         //        +--------+
         //        | header |
         //        +--------+
@@ -360,6 +342,11 @@ impl CodeGen {
         // See the comment on `compute_obj_hdr` for object headers.
         let _header = self.compute_obj_hdr(num_elems.is_some(), *typ);
         let _lhs_loc = self.get_loc(lhs);
+
+        // Note: if you are generating the code to allocate an array, you need
+        // to generate code that writes the number of elements to the header
+        // too. `compute_obj_hdr` does not do that because the array length is
+        // unknown at compile time.
 
         todo!()
     }
@@ -470,6 +457,10 @@ impl CodeGen {
         //
         // use intbits::Bits;
         let mut _hdr = 0_u64;
+
+        // For the codegen assignment, you need to get this right only for
+        // arrays.  However, you will need it in the GC assignment so I suggest
+        // implementing it now.
         todo!()
     }
 }

@@ -171,7 +171,8 @@ Continuing.
 4. Read the type definitions and comments in `code_gen.rs` to get a sense of
    what the pieces are and how they come together.
 5. Implement the helpers in `code_gen.rs`.  These are: `get_loc`,
-   `alloc_stack_space`, `emit_copy_word`, `emit_copy`, `emit_const`, `get_pointee.
+   `alloc_stack_space`, `emit_copy_word`, `emit_copy`, `emit_const`,
+   `get_pointee`, `compute_obj_hdr`.
 6. Implement the overall setup parts of the code generator: the `new` function
    and the `gen_fn` function.  These will eventually call other methods you'll
    implement to generate code for specific instructions.  This should feel
