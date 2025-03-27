@@ -87,23 +87,30 @@
 //!
 //!   High memory addresses
 //!
-//!   +-------------------------+
-//!   | Previous stack frame    |
-//!   | (belongs to the caller) |
-//!   |       ...               |
-//!   +-------------------------+
-//!   | Caller-saved registers  |
-//!   +-------------------------+
-//!   | Argument data           |
-//!   +-------------------------+
-//!   | Return address          |
-//!   +-------------------------+
-//!   | Saved frame pointer     | <- Current Frame Pointer (fp)
-//!   +-------------------------+
-//!   | Local variables         |
-//!   +-------------------------+
-//!   | Callee-saved registers  |
-//!   +-------------------------+ <- Stack Pointer (sp)
+//!   +------------------------------+
+//!   | Previous stack frame         |
+//!   | (belongs to the caller)      |
+//!   |       ...                    |
+//!   +------------------------------+
+//!   | Caller-saved registers       |
+//!   +------------------------------+
+//!   | Argument data                |
+//!   |                              | <- Current Frame Pointer (fp)
+//!   +------------------------------+
+//!   | Return address               |
+//!   +------------------------------+
+//!   | Saved frame pointer          |
+//!   +------------------------------+
+//!   | GC-info                      |
+//!   | (only for the GC assignment) |
+//!   +------------------------------+
+//!   | Local variables              |
+//!   +------------------------------+
+//!   | Callee-saved registers       |
+//!   |------------------------------|
+//!   | Caller-saved registers       |
+//!   |                              | <- Stack Pointer (sp)
+//!   +------------------------------+
 //!
 //!   Low memory addresses
 //! ```
@@ -125,17 +132,19 @@
 //! 1. The caller saves caller-saved registers (by pushing them to the stack).
 //! 2. The caller places the argument values to the registers and the stack (see
 //!    argument handling below).
-//! 3. The caller also saves the return address to the stack, and adjusts the
-//!    stack pointer.
-//!    - At this point, the stack pointer points to the return address.
+//!    - At this point, the stack pointer points to argument #9 if there are > 8
+//!      arguments.
+//!    - Codegen is responsible for calculating the amount of stack space needed
+//!      for each call.
 //! 3. The caller executes the `jal` or `jalr` instruction, which saves the
 //!    return address to the given register and jumps to the callee.
 //! 4. The callee creates a new stack frame
-//!    - This is done by saving the caller's frame pointer, then moving the
-//!      stack pointer to the frame pointer.
+//!    - This is done by saving the caller's frame pointer and the return
+//!      address, then moving the stack pointer to the frame pointer.
 //!    - After this point, the frame pointer should point to the saved frame
 //!      pointer.
-//! 5. The callee reserves the stack space for locals & saved registers.
+//! 5. The callee reserves the stack space for locals, saved registers and call
+//!    data (if the callee itself is going to make any calls).
 //! 6. The callee saves callee-saved registers (except the frame pointer and the
 //!    stack pointer).
 //!    - This is done by the register allocator.
@@ -162,7 +171,7 @@
 //! These arguments are passed by value if they fit in a register (the argument
 //! is 1 word large), otherwise they are passed by reference and the argument
 //! register points to the location of the argument.  So, for each of the first
-//! 6 arguments, the caller goes through the following procedure:
+//! 8 arguments, the caller goes through the following procedure:
 //!
 //! - If the argument fits in a register, the caller puts it in the argument
 //!   register.
@@ -172,8 +181,8 @@
 //!
 //! ## Passing return values
 //!
-//! Functions in CFlat return a single word or nothing. So, we ignore all other
-//! parts of the RISC-V ABI.  The return value is passed through a0.
+//! Functions in CFlat return a single word. So, we ignore all other parts of
+//! the RISC-V ABI.  The return value is passed through a0.
 //!
 //! # Registers
 //!
@@ -184,6 +193,10 @@
 //!
 //! - ra (return address), t0--t7 (temporary registers), a0--a7 (argument
 //!   registers).
+//!
+//! We already save `ra` at function prologue and the backend is designed so
+//! that the temporary registers don't need to persist across calls so only the
+//! argument registers need to be saved.
 //!
 //! ## Callee-saved registers
 //!
@@ -200,7 +213,7 @@
 //! - code_gen is permitted to use t0--t3 as long as their use don't span calls
 //!   (and, ideally LIR instructions).
 //! - t4 and t5 are reserved for register allocation.
-//! - t6 is reserved for asm_out.
+//! - t6 is not used.
 #![allow(dead_code)]
 
 pub mod asm_out;
