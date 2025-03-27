@@ -53,6 +53,11 @@ pub struct CodeGen {
     /// We maintain this as an explicit field to calculate the next available
     /// stack slot when assigning some variables memory locations.
     pub(super) stack_space: i32,
+    /// Maximum stack space needed for a call.  If you update this for each
+    /// call, then you can update `sp` only in the prologue and the epilogue.
+    ///
+    /// The linearization step already does the `sp` update for you.
+    pub(super) max_stack_space_for_calls: i32,
     /// Code for the current basic block.  This instruciton sequence is reset at
     /// the end of code generation for a basic block (at the end of
     /// [CodeGen::gen_bb]).
@@ -99,7 +104,9 @@ impl CodeGen {
     }
 
     /// Allocate stack space of given size (in bytes).
-    fn alloc_stack_space(&mut self, _space: i32) -> Memory<InfiniteRegister> {
+    fn alloc_stack_space(&mut self, space: i32) -> Memory<InfiniteRegister> {
+        assert!(space > 0);
+
         todo!()
     }
 
@@ -117,8 +124,8 @@ impl CodeGen {
 
         CodeGen {
             locals: Map::new(),
-            stack_space: WORD_SIZE, // the stack starts as 1 word for offset
-            // calculations because we preserve rbp
+            stack_space: 2 * WORD_SIZE, // the stack starts as 2 words for offset (for the frame info)
+            max_stack_space_for_calls: 0,
             current_code: Vec::new(),
             next_reg: 0,
             alloc_fn: id(ALLOC_FN),
@@ -146,38 +153,46 @@ impl CodeGen {
         // We don't need to handle large return values
 
         todo!("calculate the location of parameters and which argument registers are used");
-        self.param_registers = todo!();
+        self.param_registers = todo!("calculate the argument registers used, you need this to determine the caller-save registers");
         self.locals = todo!("calculate the location of each local");
 
         let mut basic_blocks: Map<Id, BasicBlock<InfiniteRegister>> =
-            todo!("Generate basic blocks");
+            todo!("Generate basic blocks using gen_bb");
 
         let entry = id("entry");
 
+        // code for the function prologue, emit instructions here first then put
+        // them in the beginning of the entry block (otherwise this part becomes
+        // O(n^2).
         let mut prologue = Vec::new();
 
+        // in this backend, all locals should be on a register (virtual or
+        // physical).  instruction selection should not use any additional stack
+        // space (except for calls, which is calculated separately; see the
+        // CodeGen struct definition for that).
+        assert_eq!(self.stack_space, 2 * WORD_SIZE);
+        
         // generate and append zero initialization code for the prologue:
         //
-        // 1. memset the stack to 0.
-        //
-        // Emit the call only if necessary. We need to initialize only the
-        // locals on the stack.
-        //
-        // 2. initialize all virtual registers to 0 (physical registers are
+        // 1. initialize all virtual registers to 0 (physical registers are
         // already guaranteed to be initialized).
         //
-        // 3. Only when we are adding GC support: move parameters to the stack.
-        todo!();
+        // 2. Only when we are adding GC support: move parameters to the stack.
+
 
         // prepend the prologue to the entry block's code.
         let entry_insns = &mut basic_blocks.get_mut(&entry).unwrap().instructions;
         mem::swap(entry_insns, &mut prologue);
         entry_insns.extend(prologue);
 
+        // record the stack space needed for calls
+        self.stack_space += self.max_stack_space_for_calls;
+
         Function {
             id: f.name,
             basic_blocks,
             stack_space: self.stack_space,
+            stack_space_needed_for_calls: self.max_stack_space_for_calls,
             used_registers: Vec::new(),
         }
     }
@@ -218,6 +233,10 @@ impl CodeGen {
     fn gen_insn(&mut self, insn: &lir::Inst) {
         use lir::Inst::*;
 
+        // hint: you can use comments like the one below to insert debug
+        // information into the instruction stream you are generating:
+        // self.emit(Instruction::Comment(insn.to_string()));
+
         match insn {
             AllocArray { .. } => todo!(),
             AllocSingle { .. } => todo!(),
@@ -240,14 +259,13 @@ impl CodeGen {
         _dst: Location<InfiniteRegister>,
         _src: Location<InfiniteRegister>,
     ) {
-        todo!();
+        todo!()
     }
 
     /// Load given immediate value to the given location, using `t3` as a temporary register if necessary.
     ///
     /// Use `zero` whenever possible.
-    pub(super) fn emit_const(&mut self, dst: Location<InfiniteRegister>, _imm: i64) {
-        debug_assert!(!matches!(dst, MemoryL(Mem(r, _)) if r == TMPR0));
+    pub(super) fn emit_const(&mut self, _dst: Location<InfiniteRegister>, _imm: i64) {
         todo!()
     }
 
@@ -278,25 +296,21 @@ impl CodeGen {
         _args: Vec<Argument<InfiniteRegister>>,
     ) {
         let _return_loc = lhs.map(|x| self.get_loc(x));
-
         // pre-call sequence:
 
-        // 1. save caller-save registers (except temporary registers) these are
+        // 1. calculate the needed stack space and update the
+        //    maximum stack space needed for calls. The stack needs to be
+        //    aligned at a 16-byte (2-word) boundary.
+        // 2. save caller-save registers (except temporary registers) these are
         //    all the parameters (a-type registers) that are in use.
-        // 2. calculate the needed stack space.
         // 3. pass arguments through registers then stack, use T3 as a temporary.
-        // 4. move the stack pointer.  The stack needs to be aligned at a
-        //    16-byte (2-word) boundary.
-        // 5. save the return address
 
         // emit the call instruction
 
-        // post-call sequence:
-        // 1. load the return address
-        // 2. reclaim the stack space
-        // 3. save the return value from a0 to lhs.
-        // 4. restore parameter & caller-save registers, except the lhs
-        todo!();
+        // post-return sequence:
+        // 1. save the return value from a0 to lhs.
+        // 2. restore parameter & caller-save registers, except the lhs
+        todo!()
     }
 
     // Emit code for a memory allocation.
@@ -305,17 +319,49 @@ impl CodeGen {
     // - it is `None` if we are allocating a singleton.
     fn emit_alloc(&mut self, lhs: &Id, num_elems: Option<InfiniteRegister>, typ: &lir::Type) {
         // When allocating memory, we also need to allocate the space for the
-        // object header and initialize it:
+        // array/object header and initialize it:
         //
-        // 1. lhs = alloc(num_elems + WORD_SIZE)
-        // 2. store header -> lhs
-        // 3. make lhs point to the start of the first element's data.
+        // 1. For array allocations only:
+        //    - check if the array length is valid (positive, <= max array length).
+        // 2. lhs = alloc(num_elems + header size)
+        // 3. store header -> lhs
+        // 4. make lhs point to the start of the first element's data.
         //
-        // See mem_mgmt.md for object headers
+        // header size = 1 for singletons, 2 for arrays (length + header).
+        //
+        // After the execution of this instruction, the memory should look like:
+        //
+        // For objects:
+        //
+        //        +--------+
+        //        | header |
+        //        +--------+
+        // lhs -> | field1 |  <-+
+        //        +--------+    |
+        //        | ...    |    |  all of these are zero-initialized by runtime.
+        //        +--------+    |
+        //        | fieldN |    |
+        //        +--------+  <-+
+        //
+        // For arrays:
+        //
+        //        +--------+
+        //        | length |
+        //        +--------+
+        //        | header |
+        //        +--------+
+        // lhs -> | field1 |  <-+
+        //        +--------+    |
+        //        | ...    |    |  all of these are zero-initialized by runtime.
+        //        +--------+    |
+        //        | fieldN |    |
+        //        +--------+  <-+
+        //
+        // See the comment on `compute_obj_hdr` for object headers.
         let _header = self.compute_obj_hdr(num_elems.is_some(), *typ);
         let _lhs_loc = self.get_loc(lhs);
 
-        todo!();
+        todo!()
     }
 
     /// Return the size of given type in terms of bytes.
@@ -413,6 +459,9 @@ impl CodeGen {
     // For arrays, this function sets the bits for the number of elements to 0.
     // The caller is responsible for initializing those bits (potentially during
     // runtime).
+    //
+    // Note that this scheme limits the number of fields in each struct to at
+    // most 56.
     pub(super) fn compute_obj_hdr(&self, _is_array: bool, _typ: lir::Type) -> i64 {
         // Hint: inspect the type & is_array.
         //
@@ -420,6 +469,7 @@ impl CodeGen {
         // the following crate:
         //
         // use intbits::Bits;
+        let mut _hdr = 0_u64;
         todo!()
     }
 }
