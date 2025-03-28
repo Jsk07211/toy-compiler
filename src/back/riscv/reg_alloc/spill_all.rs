@@ -214,8 +214,8 @@ fn reg_alloc_fn(f: Function<InfiniteRegister>) -> Function<PhysicalRegister> {
     let mut allocate_register_or_spill = |r: &InfiniteRegister| match r {
         InfiniteRegister::Virtual(..) => {
             // no registers are available, spill
-            let offset = -stack_space;
             stack_space += WORD_SIZE;
+            let offset = -stack_space;
             MemoryL(Mem(Fp, offset))
         }
         InfiniteRegister::Physical(r) => Reg(*r),
@@ -258,6 +258,7 @@ fn reg_alloc_fn(f: Function<InfiniteRegister>) -> Function<PhysicalRegister> {
             .map(|(id, bb)| (id, allocator.rewrite_bb(bb)))
             .collect(),
         stack_space,
+        stack_space_needed_for_calls: f.stack_space_needed_for_calls,
         id: f.id,
         used_registers,
     }

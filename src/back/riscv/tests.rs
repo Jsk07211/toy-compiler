@@ -4,6 +4,7 @@ use super::*;
 use crate::middle::lir;
 use lir::id;
 
+mod code_gen_tests;
 mod common_tests;
 
 // SECTION: helpers
