@@ -185,9 +185,6 @@ impl CodeGen {
         mem::swap(entry_insns, &mut prologue);
         entry_insns.extend(prologue);
 
-        // record the stack space needed for calls
-        self.stack_space += self.max_stack_space_for_calls;
-
         Function {
             id: f.name,
             basic_blocks,
