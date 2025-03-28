@@ -37,7 +37,10 @@ void *_cflat_alloc(size_t num_words) {
 }
 
 // print the given 64-bit integer.
-void print_num(int64_t n) { printf("%ld\n", n); }
+int64_t print_num(int64_t n) { printf("%ld\n", n); return 0; }
+
+// print the given character.
+int64_t print_char(int64_t c) { return putc(c, stdout); }
 
 // read a 64-bit integer from standard in.
 int64_t read_num() {
