@@ -216,7 +216,9 @@ fn parse_program(parser: &mut Parser) -> Result<Program<Unvalidated>, ParseError
 fn parse_struct(parser: &mut Parser) -> Result<Struct, ParseError> {
     Ok(Struct::try_new(
         Identifier::try_new(parser.expect(Tk::Id)?)?,
-        get_list_decl(parser, (Tk::OpenBrace, Tk::CloseBrace))?,
+        get_list_decl(parser, (Tk::OpenBrace, Tk::CloseBrace))?
+            .into_iter()
+            .collect(),
     )?)
 }
 
@@ -232,9 +234,7 @@ fn parse_extern(parser: &mut Parser) -> Result<Decl, ParseError> {
 /// all declarations must be done at the start of the function
 fn parse_function(parser: &mut Parser) -> Result<Function, ParseError> {
     let name = Identifier::try_new(parser.expect(Tk::Id)?)?;
-    let prms: Vec<Decl> = get_list_decl(parser, (Tk::OpenParen, Tk::CloseParen))?
-        .into_iter()
-        .collect();
+    let prms: Vec<Decl> = get_list_decl(parser, (Tk::OpenParen, Tk::CloseParen))?;
     parser.expect(Tk::Arrow)?;
     let rettyp = parse_type(parser)?;
 
@@ -549,17 +549,17 @@ fn get_unop(parser: &mut Parser) -> Result<UnaryOp, ParseError> {
 
 // SECTION: Get list (Get list of specified types)
 
-fn get_list_decl(parser: &mut Parser, delims: (Tk, Tk)) -> Result<BTreeSet<Decl>, ParseError> {
-    let mut decls = BTreeSet::new();
+fn get_list_decl(parser: &mut Parser, delims: (Tk, Tk)) -> Result<Vec<Decl>, ParseError> {
+    let mut decls = vec![];
 
     parser.expect(delims.0)?; // Immediately fails if it does not start with correct delimiter
 
     if !parser.eat(delims.1) {
-        decls.insert(parse_decl(parser)?);
+        decls.push(parse_decl(parser)?);
 
         while !parser.eat(delims.1) {
             parser.expect(Tk::Comma)?;
-            decls.insert(parse_decl(parser)?);
+            decls.push(parse_decl(parser)?);
         }
     }
 

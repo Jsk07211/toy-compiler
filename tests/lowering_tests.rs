@@ -1205,3 +1205,107 @@ fn main() -> int {
         Ok((8, vec![6, 5, 4, 3, 2, 1, 2, 3, 2, 1, 4, 3, 2, 1, 2]))
     );
 }
+
+#[test]
+fn haha() {
+    assert_eq!(
+        lower_and_run(
+            r"
+struct a {
+    b: int
+}
+
+fn foo(x: &a) -> int {
+  x.b = 10;
+  return 10;
+}
+
+fn main() -> int {
+  let y: &a;
+  y = new a;
+  return foo(y);
+}
+"
+        ),
+        Ok(10)
+    );
+}
+
+#[test]
+fn hehe() {
+    assert_eq!(
+        lower_and_run_capture_output(
+            r"
+struct stack {
+  val: int,
+  next: &stack 
+}
+
+// a and b is equivalent to a ? b : 0.
+// a or b is equivalent to a ? a : b. You need to make sure that you calculate a only once.
+// 0 is false, not 0 is true.
+
+
+extern print_num: (int) -> int;
+
+fn peek(s: &&stack) -> int {
+  return s.*.val;
+}
+
+fn push(s: &&stack, val: int) -> int {
+  let s_new: &stack;
+  s_new = new stack; // allocate new stack
+
+  s_new.next = s.*;
+  s_new.val = val;
+  s.* = s_new;
+  return 0;
+}
+
+fn pop(s: &&stack) -> int {
+  let t: int;
+  
+  t = s.*.val;
+  s.* = s.*.next;
+
+  return t;
+}
+
+fn main() -> int {
+
+  // s is essentially a head pointer
+
+  let s: &&stack; // we use pointer of pointer to modify what the head pointer points to within function scopes
+  let t: int;
+
+  let a: int;
+  let b: int;
+
+  s = new &stack;
+  s.* = new stack;
+
+  push(s, 1342);
+  push(s, 767);
+  push(s, 331);
+  push(s, 43421);
+  push(s, 5231);
+
+  push(s, pop(s) + pop(s) or 1); // push 43421 + 5231
+  print_num(peek(s)); // EXPECT 48652
+
+  push(s, pop(s) - pop(s) or 0); // push 48652 - 331
+  print_num(peek(s)); // EXPECT 48321
+
+  push(s, pop(s) / pop(s)); // push 48321 / 767
+  print_num(peek(s)); // EXPECT 63
+
+  push(s, pop(s) * pop(s)); // push 63 * 1342
+  print_num(peek(s)); // EXPECT 84546
+
+  return pop(s) and 1;
+}
+"
+        ),
+        Ok((1, vec![48652, 48321, 63, 84546]))
+    );
+}
