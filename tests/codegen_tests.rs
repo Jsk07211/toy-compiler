@@ -117,17 +117,12 @@ macro_rules! check_return_code {
             Some($expected),
             "The compiled program did not produce the expected return code on input {input}",
         );
-
     };
 }
 
 macro_rules! check_output {
     ($input:expr, $expected:expr) => {
-        check(
-            &run_backend($input).unwrap().to_string(),
-            $expected
-        );
-
+        check(&run_backend($input).unwrap().to_string(), $expected);
     };
 }
 
@@ -146,92 +141,102 @@ fn minimal_program() {
 
 #[test]
 fn assign_basic() {
-    check_return_code!("fn main() -> int { let x: int; x = 2; return x; }", 2
-    );
-    check_return_code!("fn main() -> int { let x: int, y: int; x = 4; y = x; return y; }", 4
+    check_return_code!("fn main() -> int { let x: int; x = 2; return x; }", 2);
+    check_return_code!(
+        "fn main() -> int { let x: int, y: int; x = 4; y = x; return y; }",
+        4
     );
 }
 
 #[test]
 fn assign_compare_nil() {
-    check_return_code!("fn main() -> int { let x: &int; x = nil; return x == nil; }", 1
+    check_return_code!(
+        "fn main() -> int { let x: &int; x = nil; return x == nil; }",
+        1
     );
 }
 
 #[test]
 fn arith0() {
     check_return_code!(
-            r"fn main() -> int {
+        r"fn main() -> int {
   return (-5);
-}"
-        , -5    );
+}",
+        -5
+    );
     check_return_code!(
-            r"fn main() -> int {
+        r"fn main() -> int {
   return -(-5);
-}"
-        , 5    );
+}",
+        5
+    );
 }
 
 #[test]
 fn arith1() {
     check_return_code!(
-            r"fn main() -> int {
+        r"fn main() -> int {
   return 2 + 2;
-}"
-        , 4    );
+}",
+        4
+    );
 }
 
 #[test]
 fn arith2() {
     check_return_code!(
-            r"fn main() -> int {
+        r"fn main() -> int {
   return 5 * (3 + 4) - 2 / 6;
-}"
-        , 35    );
+}",
+        35
+    );
 }
 
 #[test]
 fn arith3() {
     check_return_code!(
-            r"fn main() -> int {
+        r"fn main() -> int {
   return 5 * (3 + 4) / (2 / 6);
 }",
         0
     );
     check_return_code!(
-            r"fn main() -> int {
+        r"fn main() -> int {
   return 4 + (3 + 4) / (2 / 6);
-}"
-        , 4    );
+}",
+        4
+    );
 }
 
 #[test]
 fn assign_and_arith() {
     check_return_code!(
-            r"fn main() -> int {
+        r"fn main() -> int {
   let x: int, y: int;
   x = 2;
   y = 3;
   return (20 - 2 * x) + y * 4 / (-5);
-}"
-        , 14    );
+}",
+        14
+    );
 }
 
 #[test]
 fn compare1() {
     check_return_code!(
-            r"
+        r"
 fn main() -> int {
     return (1 > 0) + (1 < 0) + (1 == 0) + (1 != 0) + (1 >= 0) + (1 <= 0);
 }
-"
-        , 3    );
+",
+        3
+    );
 }
 
 #[test]
 fn compare2() {
     check_return_code!(
-            r"
+        r"
 fn foo() -> int { return 0; }
 
 fn main() -> int {
@@ -243,98 +248,108 @@ fn main() -> int {
             (q != p) + 10 * (r == nil)
     ));
 }
-"
-        , 101    );
+",
+        101
+    );
 }
 
 #[test]
 fn not1() {
     check_return_code!(
-            r"
+        r"
 fn main() -> int {
     return not 0;
 }
-"
-        , 1    );
+",
+        1
+    );
     check_return_code!(
-            r"
+        r"
 fn main() -> int {
     return not 1;
 }
-"
-        , 0    );
+",
+        0
+    );
     check_return_code!(
-            r"
+        r"
 fn main() -> int {
     return not 90;
 }
-"
-        , 0    );
+",
+        0
+    );
 }
 
 #[test]
 fn not2() {
     check_return_code!(
-            r"
+        r"
 fn main() -> int {
     return (1 > 0) + not (1 < 0) + not (1 == 0) + (1 != 0) + (1 >= 0) + not (1 <= 0) + not 99;
 }
-"
-        , 6    );
+",
+        6
+    );
 }
 
 #[test]
 fn not3() {
     check_return_code!(
-            r"
+        r"
 fn main() -> int {
     return not not 7;
 }
-"
-        , 1    );
+",
+        1
+    );
     check_return_code!(
-            r"
+        r"
 fn main() -> int {
     return not - 1;
 }
-"
-        , 0    );
+",
+        0
+    );
 }
 
 #[test]
 fn new_deref() {
     check_return_code!(
-            r"
+        r"
 fn main() -> int {
     let x: &int;
     x = new int;
     return x.*;
 }
-"
-        , 0    );
+",
+        0
+    );
     check_return_code!(
-            r"
+        r"
 fn main() -> int {
     let x: &int;
     x = new int;
     x.* = 1;
     return x.*;
 }
-"
-        , 1    );
+",
+        1
+    );
 }
 
 #[test]
 fn new_array() {
     check_return_code!(
-            r"
+        r"
 fn main() -> int {
     let x: [int];
     x = [int; 5];
     return x[3];
 }
-"
-        , 0    );
+",
+        0
+    );
     assert_eq!(
         run_backend(
             r"
@@ -345,10 +360,14 @@ fn main() -> int {
 }
 "
         ),
-        Ok(ExecOutput { exit_code: Some(1), stdout: String::from(""), stderr: String::from("out-of-bounds array access\n") })
+        Ok(ExecOutput {
+            exit_code: Some(1),
+            stdout: String::from(""),
+            stderr: String::from("out-of-bounds array access\n")
+        })
     );
     check_return_code!(
-            r"
+        r"
 fn main() -> int {
     let x: [int];
     x = [int; 5];
@@ -356,14 +375,15 @@ fn main() -> int {
     x[4] = 2;
     return x[3] + x[4];
 }
-"
-        , 3    );
+",
+        3
+    );
 }
 
 #[test]
 fn new_field() {
     check_return_code!(
-            r"
+        r"
 struct foo {
   f1: int,
   f2: &foo
@@ -374,10 +394,11 @@ fn main() -> int {
     x = new foo;
     return x.f2 == nil;
 }
-"
-        , 1    );
+",
+        1
+    );
     check_return_code!(
-            r"
+        r"
 struct foo {
   f1: int,
   f2: &foo
@@ -389,66 +410,72 @@ fn main() -> int {
     x.f1 = 7;
     return x.f1;
 }
-"
-        , 7    );
+",
+        7
+    );
 }
 
 #[test]
 fn if1() {
     check_return_code!(
-            r"
+        r"
 fn main() -> int {
   let x: int;
   if 1 { x = 3; }
   return x;
 }
-"
-        , 3    );
+",
+        3
+    );
     check_return_code!(
-            r"
+        r"
 fn main() -> int {
   let x: int;
   x = 2;
   if 0 { x = 3; }
   return x;
 }
-"
-        , 2    );
+",
+        2
+    );
     check_return_code!(
-            r"
+        r"
 fn main() -> int {
   let x: int;
   x = 4;
   if 1 { }
   return x;
 }
-"
-        , 4    );
+",
+        4
+    );
 }
 
 #[test]
 fn if2() {
     check_return_code!(
-            r"
+        r"
 fn main() -> int {
   let x: int;
   if 1 { x = 3; } else { x = 4; }
   return x;
 }
-"
-        , 3    );
+",
+        3
+    );
     check_return_code!(
-            r"
+        r"
 fn main() -> int {
   let x: int;
   x = 2;
   if 0 { x = 3; } else { x = 4; }
   return x;
 }
-"
-        , 4    );
+",
+        4
+    );
     check_return_code!(
-            r"
+        r"
 fn main() -> int {
   let x: int;
   x = 2;
@@ -456,10 +483,11 @@ fn main() -> int {
   x = 5;
   return x;
 }
-"
-        , 5    );
+",
+        5
+    );
     check_return_code!(
-            r"
+        r"
 fn main() -> int {
   let x: int;
   x = 2;
@@ -467,32 +495,35 @@ fn main() -> int {
   x = 5;
   return x;
 }
-"
-        , 5    );
+",
+        5
+    );
 }
 
 #[test]
 fn if3() {
     check_return_code!(
-            r"
+        r"
 fn main() -> int {
   let x: int;
   if 3 { x = 3; }
   return x;
 }
-"
-        , 3    );
+",
+        3
+    );
     check_return_code!(
-            r"
+        r"
 fn main() -> int {
   let x: int;
   if -1 { x = 3; } else { x = 4; }
   return x;
 }
-"
-        , 3    );
+",
+        3
+    );
     check_return_code!(
-            r"
+        r"
 fn main() -> int {
   let x: int;
   x = 2;
@@ -500,14 +531,15 @@ fn main() -> int {
   x = 5;
   return x;
 }
-"
-        , 5    );
+",
+        5
+    );
 }
 
 #[test]
 fn if4() {
     check_return_code!(
-            r"
+        r"
 fn main() -> int {
   let x: int, y: int;
   if x == 0 {
@@ -528,10 +560,11 @@ fn main() -> int {
   }
   return x * 10 + y;
 }
-"
-        , 15    );
+",
+        15
+    );
     check_return_code!(
-            r"
+        r"
 fn main() -> int {
   let x: int, y: int;
   if x > 0 {
@@ -552,10 +585,11 @@ fn main() -> int {
   }
   return x * 10 + y;
 }
-"
-        , 99    );
+",
+        99
+    );
     check_return_code!(
-            r"
+        r"
 fn main() -> int {
   let x: int, y: int;
   if x >= 0 {
@@ -576,10 +610,11 @@ fn main() -> int {
   }
   return x * 10 + y;
 }
-"
-        , 14    );
+",
+        14
+    );
     check_return_code!(
-            r"
+        r"
 fn main() -> int {
   let x: int, y: int;
   if x > 0 {
@@ -600,44 +635,48 @@ fn main() -> int {
   }
   return x * 10 + y;
 }
-"
-        , -18    );
+",
+        -18
+    );
 }
 
 #[test]
 fn while1() {
     check_return_code!(
-            r"
+        r"
 fn main() -> int {
   let x: int;
   x = 2;
   while 0 { }
   return x;
 }
-"
-        , 2    );
+",
+        2
+    );
     check_return_code!(
-            r"
+        r"
 fn main() -> int {
   let x: int;
   x = 2;
   while 0 { x = 3; }
   return x;
 }
-"
-        , 2    );
+",
+        2
+    );
     check_return_code!(
-            r"
+        r"
 fn main() -> int {
   let x: int;
   x = 2;
   while x - 3 { x = 3; }
   return x;
 }
-"
-        , 3    );
+",
+        3
+    );
     check_return_code!(
-            r"
+        r"
 fn main() -> int {
   let x: int;
   x = 2;
@@ -645,14 +684,15 @@ fn main() -> int {
   x = 5;
   return x;
 }
-"
-        , 5    );
+",
+        5
+    );
 }
 
 #[test]
 fn while2() {
     check_return_code!(
-            r"
+        r"
 fn main() -> int {
   let x: int, y: int, sum: int;
   x = 10;
@@ -662,10 +702,11 @@ fn main() -> int {
   }
   return sum;
 }
-"
-        , 55    );
+",
+        55
+    );
     check_return_code!(
-            r"
+        r"
 fn main() -> int {
   let x: int, y: int, sum: int;
   x = 5;
@@ -676,14 +717,15 @@ fn main() -> int {
   }
   return sum;
 }
-"
-        , 120    );
+",
+        120
+    );
 }
 
 #[test]
 fn while3() {
     check_return_code!(
-            r"
+        r"
 fn main() -> int {
   let x: int, y: int;
   x = 2;
@@ -700,14 +742,15 @@ fn main() -> int {
   x = x + 1;
   return x * y;
 }
-"
-        , 110    );
+",
+        110
+    );
 }
 
 #[test]
 fn break1() {
     check_return_code!(
-            r"
+        r"
 fn main() -> int {
   let x: int, y: int;
 
@@ -720,14 +763,15 @@ fn main() -> int {
   
   return x;
 }
-"
-        , 3    );
+",
+        3
+    );
 }
 
 #[test]
 fn break2() {
     check_return_code!(
-            r"
+        r"
 fn main() -> int {
   let x: int, y: int;
 
@@ -741,14 +785,15 @@ fn main() -> int {
   
   return y;
 }
-"
-        , 9    );
+",
+        9
+    );
 }
 
 #[test]
 fn break3() {
     check_return_code!(
-            r"
+        r"
 fn main() -> int {
   let x: int, y: int;
 
@@ -763,14 +808,15 @@ fn main() -> int {
   
   return y;
 }
-"
-        , 9    );
+",
+        9
+    );
 }
 
 #[test]
 fn continue1() {
     check_return_code!(
-            r"
+        r"
 fn main() -> int {
   let x: int, y: int;
 
@@ -785,14 +831,15 @@ fn main() -> int {
   
   return x * 10 + y;
 }
-"
-        , 71    );
+",
+        71
+    );
 }
 
 #[test]
 fn continue2() {
     check_return_code!(
-            r"
+        r"
 fn main() -> int {
   let x: int, y: int;
 
@@ -807,14 +854,15 @@ fn main() -> int {
   
   return y;
 }
-"
-        , 9    );
+",
+        9
+    );
 }
 
 #[test]
 fn and1() {
     check_return_code!(
-            r"
+        r"
 fn main() -> int {
     let x: int, y: int, acc: int;
     x = 1;
@@ -826,14 +874,15 @@ fn main() -> int {
     acc = acc * 4 + (x and y);
     return acc;
 }
-"
-        , 36    );
+",
+        36
+    );
 }
 
 #[test]
 fn or1() {
     check_return_code!(
-            r"
+        r"
 fn main() -> int {
     let x: int, y: int, acc: int;
     acc = x or y;
@@ -847,14 +896,15 @@ fn main() -> int {
     y = 0;
     return acc;
 }
-"
-        , 44 );
+",
+        44
+    );
 }
 
 #[test]
 fn linked_list() {
     check_return_code!(
-            r"
+        r"
 struct list {
   value: int,
   next: &list
@@ -882,14 +932,15 @@ fn main() -> int {
 
   return i;
 }
-"
-        , -28 /* (3210 base 4) as i8 */ );
+",
+        -28 /* (3210 base 4) as i8 */
+    );
 }
 
 #[test]
 fn tortoise_and_hare() {
     check_return_code!(
-            r"
+        r"
 struct list {
   value: int,
   next: &list
@@ -922,14 +973,15 @@ fn main() -> int {
 
   return tortoise == hare;
 }
-"
-        , 0    );
+",
+        0
+    );
 }
 
 #[test]
 fn tortoise_and_hare2() {
     check_return_code!(
-            r"
+        r"
 struct list {
   value: int,
   next: &list
@@ -963,28 +1015,31 @@ fn main() -> int {
 
   return tortoise == hare;
 }
-"
-        , 1    );
+",
+        1
+    );
 }
 
 #[test]
 fn more_if() {
     check_return_code!(
-            r"
+        r"
 fn main() -> int {
   let x: int;
   x = 2;
   if 0 { x = 3; } else { x = x + 7; }
   return x;
 }
-"
-        , 9    );
+",
+        9
+    );
 }
 
 #[test]
 fn extern_call_stmt1() {
     assert_eq!(
-            run_backend(r"
+        run_backend(
+            r"
 extern print_num: (int) -> int;
 
 fn main() -> int {
@@ -994,14 +1049,19 @@ fn main() -> int {
 }
 "
         ),
-        Ok(ExecOutput { exit_code: Some(0), stdout: String::from("414\n42\n"), stderr: String::from("") })
+        Ok(ExecOutput {
+            exit_code: Some(0),
+            stdout: String::from("414\n42\n"),
+            stderr: String::from("")
+        })
     );
 }
 
 #[test]
 fn direct_call1() {
     assert_eq!(
-            run_backend("
+        run_backend(
+            "
 extern print_num: (int) -> int;
 
 fn f() -> int {
@@ -1016,14 +1076,18 @@ fn main() -> int {
 }
 "
         ),
-        Ok(ExecOutput { exit_code: Some(0), stdout: String::from("10\n10\n"), stderr: String::from("") })
+        Ok(ExecOutput {
+            exit_code: Some(0),
+            stdout: String::from("10\n10\n"),
+            stderr: String::from("")
+        })
     );
 }
 
 #[test]
 fn indirect_call1() {
     assert_eq!(
-            run_backend(
+        run_backend(
             r"
 extern print_num: (int) -> int;
 
@@ -1041,14 +1105,18 @@ fn main() -> int {
 }
 "
         ),
-        Ok(ExecOutput { exit_code: Some(0), stdout: String::from("10\n10\n"), stderr: String::from("") })
+        Ok(ExecOutput {
+            exit_code: Some(0),
+            stdout: String::from("10\n10\n"),
+            stderr: String::from("")
+        })
     );
 }
 
 #[test]
 fn fib1() {
     assert_eq!(
-            run_backend(
+        run_backend(
             r"
 extern print_num: (int) -> int;
 
@@ -1067,7 +1135,10 @@ fn main() -> int {
 }
 "
         ),
-        Ok(ExecOutput { exit_code: Some(8), stdout: String::from(r"6
+        Ok(ExecOutput {
+            exit_code: Some(8),
+            stdout: String::from(
+                r"6
 5
 4
 3
@@ -1082,14 +1153,17 @@ fn main() -> int {
 2
 1
 2
-"), stderr: String::from("") })
+"
+            ),
+            stderr: String::from("")
+        })
     );
 }
 
 #[test]
 fn fib2() {
     assert_eq!(
-            run_backend(
+        run_backend(
             r"
 extern print_num: (int) -> int;
 
@@ -1106,7 +1180,10 @@ fn main() -> int {
 }
 "
         ),
-        Ok(ExecOutput { exit_code: Some(8), stdout: String::from(r"6
+        Ok(ExecOutput {
+            exit_code: Some(8),
+            stdout: String::from(
+                r"6
 5
 4
 3
@@ -1121,14 +1198,17 @@ fn main() -> int {
 2
 1
 2
-"), stderr: String::from("") })
+"
+            ),
+            stderr: String::from("")
+        })
     );
 }
 
 #[test]
 fn direct_call2() {
     check_output!(
-            r"
+        r"
 fn foo(x:int, y: int) -> int { return x - y; }
 fn bar(x:int, y: int) -> int { return x * y; }
 
@@ -1136,18 +1216,19 @@ fn main() -> int {
   return foo(10, 7) + bar(5, 4);
 }
 ",
-    expect![[r#"
+        expect![[r#"
         stdout:
 
         stderr:
 
-        exit code:Some(23)"#]]);
+        exit code:Some(23)"#]]
+    );
 }
 
 #[test]
 fn direct_call3() {
     check_output!(
-            r"
+        r"
 extern print_num: (int) -> int;
 
 struct s {
@@ -1186,7 +1267,7 @@ fn main() -> int {
   return 0;
 }
 ",
-    expect![[r#"
+        expect![[r#"
         stdout:
         3
         4
@@ -1195,13 +1276,14 @@ fn main() -> int {
 
         stderr:
 
-        exit code:Some(0)"#]]);
+        exit code:Some(0)"#]]
+    );
 }
 
 #[test]
 fn direct_call4() {
     check_output!(
-            r"
+        r"
 extern print_num: (int) -> int;
 
 struct s {
@@ -1231,7 +1313,7 @@ fn main() -> int {
   return 0;
 }
 ",
-    expect![[r#"
+        expect![[r#"
         stdout:
         3
         2
@@ -1241,13 +1323,14 @@ fn main() -> int {
 
         stderr:
 
-        exit code:Some(0)"#]]);
+        exit code:Some(0)"#]]
+    );
 }
 
 #[test]
 fn direct_call5() {
     check_output!(
-            r"
+        r"
 // expected: 53
 
 fn foo(a: int, b: int, c: int, d: int, e: int, f: int, g: int, h: int) -> int {
@@ -1268,18 +1351,19 @@ fn main() -> int {
   return x;
 }
 ",
-    expect![[r#"
+        expect![[r#"
         stdout:
 
         stderr:
 
-        exit code:Some(53)"#]]);
+        exit code:Some(53)"#]]
+    );
 }
 
 #[test]
 fn direct_call6() {
     check_output!(
-            r"
+        r"
 // expected: 40
 
 extern print_num: (int) -> int;
@@ -1314,7 +1398,7 @@ fn main() -> int {
   return x;
 }
 ",
-    expect![[r#"
+        expect![[r#"
         stdout:
         1
         3
@@ -1329,13 +1413,14 @@ fn main() -> int {
 
         stderr:
 
-        exit code:Some(40)"#]]);
+        exit code:Some(40)"#]]
+    );
 }
 
 #[test]
 fn direct_call7() {
     check_output!(
-            r"
+        r"
 // expected: 75
 
 extern print_num: (int) -> int;
@@ -1374,7 +1459,7 @@ fn main() -> int {
   return x;
 }
 ",
-    expect![[r#"
+        expect![[r#"
         stdout:
         7
         -2
@@ -1383,13 +1468,14 @@ fn main() -> int {
 
         stderr:
 
-        exit code:Some(75)"#]]);
+        exit code:Some(75)"#]]
+    );
 }
 
 #[test]
 fn direct_call8() {
     check_output!(
-            r"
+        r"
 // expected: 5
 // print_num: 10 10
 
@@ -1404,20 +1490,21 @@ fn main() -> int {
   return x + 1;
 }
 ",
-    expect![[r#"
+        expect![[r#"
         stdout:
         10
         10
 
         stderr:
 
-        exit code:Some(5)"#]]);
+        exit code:Some(5)"#]]
+    );
 }
 
 #[test]
 fn indirect_call2() {
     check_output!(
-            r"
+        r"
 extern print_num: (int) -> int;
 
 fn f() -> int {
@@ -1439,20 +1526,21 @@ fn main() -> int {
   return 0;
 }
 ",
-    expect![[r#"
+        expect![[r#"
         stdout:
         10
         10
 
         stderr:
 
-        exit code:Some(0)"#]]);
+        exit code:Some(0)"#]]
+    );
 }
 
 #[test]
 fn indirect_call3() {
     check_output!(
-            r"
+        r"
 // expected: 23
 
 fn foo(x:int, y: int) -> int { return x - y; }
@@ -1467,18 +1555,19 @@ fn main() -> int {
   return x;
 }
 ",
-    expect![[r#"
+        expect![[r#"
         stdout:
 
         stderr:
 
-        exit code:Some(23)"#]]);
+        exit code:Some(23)"#]]
+    );
 }
 
 #[test]
 fn call_ptr_args() {
     check_output!(
-            r"
+        r"
 // expected: 4
 
 struct foo {
@@ -1508,18 +1597,19 @@ fn main() -> int {
   return fun(x, p, f, q)[0];
 }
 ",
-    expect![[r#"
+        expect![[r#"
         stdout:
 
         stderr:
 
-        exit code:Some(4)"#]]);
+        exit code:Some(4)"#]]
+    );
 }
 
 #[test]
 fn multi_call() {
     check_output!(
-            r"
+        r"
 fn square(x: int) -> int{
   return x * x;
 }
@@ -1528,18 +1618,19 @@ fn main() -> int {
   return square(3) + square(4);
 }
 ",
-    expect![[r#"
+        expect![[r#"
         stdout:
 
         stderr:
 
-        exit code:Some(25)"#]]);
+        exit code:Some(25)"#]]
+    );
 }
 
 #[test]
 fn nested_call1() {
     check_output!(
-            r"
+        r"
 fn square(x: int) -> int{
   return x * x;
 }
@@ -1552,18 +1643,19 @@ fn main() -> int {
   return hypo(3, 4);
 }
 ",
-    expect![[r#"
+        expect![[r#"
         stdout:
 
         stderr:
 
-        exit code:Some(25)"#]]);
+        exit code:Some(25)"#]]
+    );
 }
 
 #[test]
 fn nested_call2() {
     check_output!(
-            r"
+        r"
 extern print_num: (int) -> int;
 
 struct s {
@@ -1600,7 +1692,7 @@ fn main() -> int {
     return baz(foo(10), bar(3)).f1;
 }
 ",
-    expect![[r#"
+        expect![[r#"
         stdout:
         -90
         4
@@ -1608,5 +1700,6 @@ fn main() -> int {
 
         stderr:
 
-        exit code:Some(10)"#]]);
+        exit code:Some(10)"#]]
+    );
 }

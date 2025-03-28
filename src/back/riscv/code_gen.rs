@@ -171,14 +171,13 @@ impl CodeGen {
         // space (except for calls, which is calculated separately; see the
         // CodeGen struct definition for that).
         assert_eq!(self.stack_space, 2 * WORD_SIZE);
-        
+
         // generate and append zero initialization code for the prologue:
         //
         // 1. initialize all virtual registers to 0 (physical registers are
         // already guaranteed to be initialized).
         //
         // 2. Only when we are adding GC support: move parameters to the stack.
-
 
         // prepend the prologue to the entry block's code.
         let entry_insns = &mut basic_blocks.get_mut(&entry).unwrap().instructions;
