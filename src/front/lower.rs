@@ -835,12 +835,11 @@ fn create_cfg(const_insts: &[Inst], tv: &[TvEntry]) -> Map<lir::Id, lir::Block> 
     let mut stack: Vec<lir::Id> = vec![entry];
     // Set of reachable blocks
     let mut reachable: Set<lir::Id> = Set::new();
+    reachable.insert(entry);
 
     while let Some(bb_id) = stack.pop() {
         if let Some(bb) = cfg.get(&bb_id) {
-            if reachable.insert(entry) {
-                stack.push(bb_id);
-            }
+            stack.push(bb_id);
 
             let to_visit = match bb.term {
                 Terminal::Branch { guard: _, tt, ff } => vec![tt, ff],
@@ -857,22 +856,15 @@ fn create_cfg(const_insts: &[Inst], tv: &[TvEntry]) -> Map<lir::Id, lir::Block> 
                 }
             }
 
-            if !flag {
-                continue;
+            if flag {
+                // Finished with block, can remove off stack
+                stack.pop();
             }
-    
-            // Finished with block, can remove off stack
-            stack.pop();
         }
     }
 
-    println!("{reachable:?}");
-    println!("{cfg:?}");
-
     // Remove unreachable blocks from cfg
     cfg.retain(|bb_id, _| reachable.contains(bb_id));
-
-    println!("{cfg:?}");
 
     cfg
 }
