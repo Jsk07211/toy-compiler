@@ -367,7 +367,7 @@ fn main() -> int {
 }
 
 #[test]
-fn new_field() {
+fn nkew_field() {
     assert_eq!(
         lower_and_run(
             r"
