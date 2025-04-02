@@ -115,6 +115,7 @@ impl CodeGen {
     /// FIXME: I just allocated space by subtracting space from Sp, but I could be wrong
     fn alloc_stack_space(&mut self, space: i32) -> Memory<InfiniteRegister> {
         assert!(space > 0);
+        self.stack_space += space;
         Mem(InfiniteRegister::Physical(Sp), -space)
     }
 
@@ -263,57 +264,12 @@ impl CodeGen {
         dst: Location<InfiniteRegister>,
         src: Location<InfiniteRegister>,
     ) {
-        // match (dst, src) {
-        //     (Reg(dst), Reg(src)) => self.emit(Instruction::ArithI {
-        //         // addi x, y, 0
-        //         op: ArithOp::Add,
-        //         dst,
-        //         lhs: src,
-        //         rhs: 0,
-        //     }),
-        //     (MemoryL(dst_mem), MemoryL(src_mem)) => {
-        //         // ld t3, y
-        //         self.emit(Instruction::Ld {
-        //             dst: Physical(T3),
-        //             src: src_mem,
-        //         });
-        //         // sd x, t3
-        //         self.emit(Instruction::Sd {
-        //             dst: dst_mem,
-        //             src: Physical(T3),
-        //         });
-        //     }
-        //     (MemoryL(dst_mem), Reg(src)) => {
-        //         // sd x, y
-        //         self.emit(Instruction::Sd { dst: dst_mem, src })
-        //     },
-        //     (Reg(dst), MemoryL(src_mem)) => {
-        //         // ld t3, y
-        //         self.emit(Instruction::Ld {
-        //             dst: Physical(T3),
-        //             src: src_mem,
-        //         });
-
-        //         self.emit(Instruction::ArithI {
-        //             // addi x, t3, 0
-        //             op: ArithOp::Add,
-        //             dst,
-        //             lhs: Physical(T3),
-        //             rhs: 0,
-        //         })
-        //     },
-        // }
-
         let src = match src {
             Reg(y) => y,
             MemoryL(y) => {
                 // ld t3, y
-                self.emit(Instruction::Ld {
-                    dst: Physical(T3),
-                    src: y,
-                });
-
-                Physical(T3)
+                self.emit(Instruction::Ld { dst: TMPR3, src: y });
+                TMPR3
             }
         };
 
@@ -333,33 +289,49 @@ impl CodeGen {
     /// Load given immediate value to the given location, using `t3` as a temporary register if necessary.
     ///
     /// Use `zero` whenever possible.
-    ///
-    /// x = $const n => li x, n
     pub(super) fn emit_const(&mut self, dst: Location<InfiniteRegister>, imm: i64) {
         match dst {
             Reg(x) => self.emit(Instruction::Li { dst: x, imm }),
             MemoryL(dst) => {
-                self.emit(Instruction::Li {
-                    dst: Physical(T3),
-                    imm,
-                });
-                self.emit(Instruction::Sd {
-                    dst,
-                    src: Physical(T3),
-                });
+                // li t3, n
+                self.emit(Instruction::Li { dst: TMPR3, imm });
+                // sd dst, t3
+                self.emit(Instruction::Sd { dst, src: TMPR3 });
             }
         }
     }
 
-    /// Create an instruction that moves a word between given locations, using
+    /// Emit the instruction to copy a word from `src` to `dst`, using
     /// the given temporary register if necessary.
-    pub(super) fn emit_copy_word(
+    ///
+    /// Use only when `t3` is not available.
+    pub(super) fn emit_copy_given_reg(
         &mut self,
-        _dst: Location<InfiniteRegister>,
-        _src: Location<InfiniteRegister>,
-        _tmp: InfiniteRegister,
+        dst: Location<InfiniteRegister>,
+        src: Location<InfiniteRegister>,
+        tmp: InfiniteRegister,
     ) {
-        todo!()
+        let src = match src {
+            Reg(y) => y,
+            MemoryL(y) => {
+                // ld tmp, y
+                self.emit(Instruction::Ld { dst: tmp, src: y });
+
+                tmp
+            }
+        };
+
+        match dst {
+            // addi x, src, 0
+            Reg(dst) => self.emit(Instruction::ArithI {
+                op: ArithOp::Add,
+                dst,
+                lhs: src,
+                rhs: 0,
+            }),
+            // sd dst, src
+            MemoryL(dst) => self.emit(Instruction::Sd { dst, src }),
+        }
     }
 
     /// Emit a function call.
@@ -451,11 +423,20 @@ impl CodeGen {
 
     /// Get a location for the pointee of given location.  If the given location
     /// is on memory, it is loaded to a register so that it can be read.
+    ///
+    /// Currently, registers in memory are loaded to T3
     pub(super) fn get_pointee(
         &mut self,
-        _loc: Location<InfiniteRegister>,
+        loc: Location<InfiniteRegister>,
     ) -> Location<InfiniteRegister> {
-        todo!()
+        match loc {
+            MemoryL(src) => {
+                let dst = self.fresh_reg();
+                self.emit(Instruction::Ld { dst, src });
+                Reg(dst)
+            }
+            _ => loc,
+        }
     }
 
     /// Generate code for a terminal LIR instruction
@@ -531,19 +512,45 @@ impl CodeGen {
     //
     // Note that this scheme limits the number of fields in each struct to at
     // most 56.
-    pub(super) fn compute_obj_hdr(&self, _is_array: bool, _typ: lir::Type) -> i64 {
-        // Hint: inspect the type & is_array.
-        //
-        // Hint: use `set_bit` and `set_bits` methods to set specific bits from
-        // the following crate:
-        //
-        // use intbits::Bits;
-        let mut _hdr = 0_u64;
+    pub(super) fn compute_obj_hdr(&self, is_array: bool, typ: lir::Type) -> i64 {
+        use intbits::Bits;
 
-        // For the codegen assignment, you need to get this right only for
-        // arrays.  However, you will need it in the GC assignment so I suggest
-        // implementing it now.
-        todo!()
+        let mut hdr = 0_u64;
+
+        hdr.set_bit(0, false);                               // hdr[0] reserved for runtime GC, always set to false
+        hdr.set_bit(1, is_array);                            // hdr[1] indicates if object is an array
+
+        if is_array {
+            hdr.set_bit(2, typ.is_ptr() || typ.is_array());  // whether array elements are pointers/arrays
+            hdr.set_bits(3..63, 0);                     // for arrays, this function sets the bits for the number of elements to 0
+        } else if typ.is_not_struct_typ() {
+            hdr.set_bits(2..7, 1);                      // hdr[2:7] for n_fields, treat primitives as single-word structs
+            // FIXME: See if I can remove check for is_array here
+            hdr.set_bit(8, typ.is_ptr() || typ.is_array());  // hdr[8] corresponds to first field, indicates if only field is ptr/array
+        } else {
+            // Get fields
+            let sid = &id(&typ.struct_id().unwrap());
+            let fields = &self.structs[sid];
+
+            let len = fields.len() as u64;
+            assert!(len < 57);                                      // number of fields (<= 56)
+
+            hdr.set_bits(2..7, len);                    // hdr[2:7] for n_fields
+
+            // FIXME: Use this for debugging purposes
+            // for (id, (offset, is_ptr_is_arr)) in fields.iter() {
+            //    println!("{id:?} at {offset:?} offset is {is_ptr_is_arr:?}");
+            //    hdr.set_bit(8 + offset, *is_ptr_is_arr);
+            // }
+
+            for (offset, is_ptr_is_arr) in fields.values() {
+                // FIXME: I think the offsets are multiples of 8 but I'm just guessing
+                let pos = offset / 8;
+                hdr.set_bit(8 + pos, *is_ptr_is_arr);
+            }
+        }
+
+        hdr
     }
 }
 
