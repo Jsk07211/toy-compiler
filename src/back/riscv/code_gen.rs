@@ -517,25 +517,25 @@ impl CodeGen {
 
         let mut hdr = 0_u64;
 
-        hdr.set_bit(0, false);                               // hdr[0] reserved for runtime GC, always set to false
-        hdr.set_bit(1, is_array);                            // hdr[1] indicates if object is an array
+        hdr.set_bit(0, false); // hdr[0] reserved for runtime GC, always set to false
+        hdr.set_bit(1, is_array); // hdr[1] indicates if object is an array
 
         if is_array {
-            hdr.set_bit(2, typ.is_ptr() || typ.is_array());  // whether array elements are pointers/arrays
-            hdr.set_bits(3..63, 0);                     // for arrays, this function sets the bits for the number of elements to 0
+            hdr.set_bit(2, typ.is_ptr() || typ.is_array()); // whether array elements are pointers/arrays
+            hdr.set_bits(3..63, 0); // for arrays, this function sets the bits for the number of elements to 0
         } else if typ.is_not_struct_typ() {
-            hdr.set_bits(2..7, 1);                      // hdr[2:7] for n_fields, treat primitives as single-word structs
-            // FIXME: See if I can remove check for is_array here
-            hdr.set_bit(8, typ.is_ptr() || typ.is_array());  // hdr[8] corresponds to first field, indicates if only field is ptr/array
+            hdr.set_bits(2..7, 1); // hdr[2:7] for n_fields, treat primitives as single-word structs
+                                   // FIXME: See if I can remove check for is_array here
+            hdr.set_bit(8, typ.is_ptr() || typ.is_array()); // hdr[8] corresponds to first field, indicates if only field is ptr/array
         } else {
             // Get fields
             let sid = &id(&typ.struct_id().unwrap());
             let fields = &self.structs[sid];
 
             let len = fields.len() as u64;
-            assert!(len < 57);                                      // number of fields (<= 56)
+            assert!(len < 57); // number of fields (<= 56)
 
-            hdr.set_bits(2..7, len);                    // hdr[2:7] for n_fields
+            hdr.set_bits(2..7, len); // hdr[2:7] for n_fields
 
             // FIXME: Use this for debugging purposes
             // for (id, (offset, is_ptr_is_arr)) in fields.iter() {
