@@ -275,25 +275,24 @@ impl CodeGen {
         dst: Location<InfiniteRegister>,
         src: Location<InfiniteRegister>,
     ) {
-        let src = match src {
-            Reg(y) => y,
-            MemoryL(y) => {
+        match (dst, src) {
+            (MemoryL(dst), MemoryL(src)) => {
                 // ld t3, y
-                self.emit(Instruction::Ld { dst: TMPR3, src: y });
-                TMPR3
+                self.emit(Instruction::Ld { dst: TMPR3, src });
+                // sd x, t3
+                self.emit(Instruction::Sd { dst, src: TMPR3 });
             }
-        };
-
-        match dst {
-            // addi x, src, 0
-            Reg(dst) => self.emit(Instruction::ArithI {
+            // sd x, y
+            (MemoryL(dst), Reg(src)) => self.emit(Instruction::Sd { dst, src }),
+            // ld x, y
+            (Reg(dst), MemoryL(src)) => self.emit(Instruction::Ld { dst, src }),
+            // addi x, y, 0
+            (Reg(dst), Reg(lhs)) => self.emit(Instruction::ArithI {
                 op: ArithOp::Add,
                 dst,
-                lhs: src,
+                lhs,
                 rhs: 0,
             }),
-            // sd dst, src
-            MemoryL(dst) => self.emit(Instruction::Sd { dst, src }),
         }
     }
 
@@ -322,26 +321,24 @@ impl CodeGen {
         src: Location<InfiniteRegister>,
         tmp: InfiniteRegister,
     ) {
-        let src = match src {
-            Reg(y) => y,
-            MemoryL(y) => {
+        match (dst, src) {
+            (MemoryL(dst), MemoryL(src)) => {
                 // ld tmp, y
-                self.emit(Instruction::Ld { dst: tmp, src: y });
-
-                tmp
+                self.emit(Instruction::Ld { dst: tmp, src });
+                // sd x, tmp
+                self.emit(Instruction::Sd { dst, src: tmp });
             }
-        };
-
-        match dst {
-            // addi x, src, 0
-            Reg(dst) => self.emit(Instruction::ArithI {
+            // sd x, y
+            (MemoryL(dst), Reg(src)) => self.emit(Instruction::Sd { dst, src }),
+            // ld x, y
+            (Reg(dst), MemoryL(src)) => self.emit(Instruction::Ld { dst, src }),
+            // addi x, y, 0
+            (Reg(dst), Reg(lhs)) => self.emit(Instruction::ArithI {
                 op: ArithOp::Add,
                 dst,
-                lhs: src,
+                lhs,
                 rhs: 0,
             }),
-            // sd dst, src
-            MemoryL(dst) => self.emit(Instruction::Sd { dst, src }),
         }
     }
 
@@ -434,19 +431,21 @@ impl CodeGen {
 
     /// Get a location for the pointee of given location.  If the given location
     /// is on memory, it is loaded to a register so that it can be read.
-    ///
-    /// Currently, registers in memory are loaded to T3
     pub(super) fn get_pointee(
         &mut self,
         loc: Location<InfiniteRegister>,
     ) -> Location<InfiniteRegister> {
         match loc {
-            MemoryL(src) => {
-                let dst = self.fresh_reg();
-                self.emit(Instruction::Ld { dst, src });
-                Reg(dst)
+            MemoryL(Mem(dst, offset)) => {
+                // ld r, offset(r)
+                self.emit(Instruction::Ld {
+                    dst,
+                    src: Mem(dst, offset),
+                });
+                MemoryL(Mem(dst, 0))
             }
-            _ => loc,
+            Reg(dst) => MemoryL(Mem(dst, 0)),
+            _ => loc, // FIXME: Idk how to handle for globals
         }
     }
 
