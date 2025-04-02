@@ -213,7 +213,12 @@ impl CodeGen {
         // Init virtual registers to zero
         for (_, &loc) in self.locals.iter() {
             if let Reg(vreg) = loc {
-                prologue.push(Instruction::ArithI { op: ArithOp::Add, dst: vreg, lhs: Physical(Zero), rhs: 0 });
+                prologue.push(Instruction::ArithI {
+                    op: ArithOp::Add,
+                    dst: vreg,
+                    lhs: Physical(Zero),
+                    rhs: 0,
+                });
             }
         }
 
@@ -458,8 +463,7 @@ impl CodeGen {
             Jump(_) => todo!(),
             Ret(x) => {
                 self.emit_copy(Reg(Physical(A0)), self.get_loc(x));
-                
-            },
+            }
         }
     }
 
