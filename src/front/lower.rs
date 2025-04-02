@@ -351,7 +351,7 @@ fn lower_stmt(low: &mut Lower, stmt: &Stmt, loop_info: Option<(lir::Id, lir::Id)
 
                     // Get field id and type
                     let fld = id(field);
-                    let fld_type = *low.structs.get(&sid).unwrap().get(&fld).unwrap();
+                    let fld_type = low.structs[&sid][&fld];
 
                     // Create temp operand
                     let op = lower_exp(low, rval);
@@ -573,7 +573,7 @@ fn lower_exp(low: &mut Lower, e: &Exp) -> lir::Id {
 
                     // Get field id and type
                     let fld = id(field);
-                    let fld_type = *low.structs.get(&sid).unwrap().get(&fld).unwrap();
+                    let fld_type = low.structs[&sid][&fld];
 
                     // Get element pointer
                     let elp_type = Type::ptr_ty(fld_type);
