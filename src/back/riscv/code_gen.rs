@@ -123,8 +123,6 @@ impl CodeGen {
     /// single function.
     pub(super) fn new(program: &lir::Program) -> CodeGen {
         // calculate field offsets for structs
-
-        // Hint: Each field occupies one word, so we can calculate offsets based on field indices.
         let structs = program
             .structs()
             .iter()
@@ -162,7 +160,7 @@ impl CodeGen {
 
     /// Generate code for an LIR function
     #[allow(unreachable_code, unused_variables)] // remove this line after you implement this function
-    fn gen_fn(self, f: &lir::Function) -> Function<InfiniteRegister> {
+    fn gen_fn(&mut self, f: &lir::Function) -> Function<InfiniteRegister> {
         // Using RV64I ABI
         //
         // First 8 arguments are passed via registers (they are passed by
@@ -171,26 +169,53 @@ impl CodeGen {
         // Remaining arguments are passed on the stack.
         //
         // We don't need to handle large return values
+        for (i, prm) in f.prms().iter().enumerate() {
+            let src = self.get_loc(&prm.0);
+            if i < 8 {
+                // ld aN, prm
+                self.emit_copy(Reg(ARG_REGISTERS[i]), src);
+                self.param_registers.push(ARG_REGISTERS[i]);
+            } else {
+                // Overflow, add to stack
+                // addi sp, sp, -8
+                let dst = MemoryL(self.alloc_stack_space(8));
+                // ld 8(sp), src
+                self.emit_copy(dst, src); // FIXME: Idk if this is correct
+            }
+        }
 
-        todo!("calculate the location of parameters and which argument registers are used");
-        self.param_registers = todo!("calculate the argument registers used, you need this to determine the caller-save registers");
-        self.locals = todo!("calculate the location of each local");
+        self.locals = f
+            .locals()
+            .iter()
+            .map(|(&local, _)| (local, Reg(self.fresh_reg())))
+            .collect();
 
-        let mut basic_blocks: Map<Id, BasicBlock<InfiniteRegister>> =
-            todo!("Generate basic blocks using gen_bb");
+        let mut basic_blocks: Map<Id, BasicBlock<InfiniteRegister>> = f
+            .body
+            .iter()
+            .map(|(&bb_id, bb)| (bb_id, self.gen_bb(bb)))
+            .collect();
 
         let entry = id("entry");
+
+        // FIXME: WHAT
 
         // code for the function prologue, emit instructions here first then put
         // them in the beginning of the entry block (otherwise this part becomes
         // O(n^2).
         let mut prologue = Vec::new();
-
         // in this backend, all locals should be on a register (virtual or
         // physical).  instruction selection should not use any additional stack
         // space (except for calls, which is calculated separately; see the
         // CodeGen struct definition for that).
         assert_eq!(self.stack_space, 2 * WORD_SIZE);
+
+        // Init virtual registers to zero
+        for (_, &loc) in self.locals.iter() {
+            if let Reg(vreg) = loc {
+                prologue.push(Instruction::ArithI { op: ArithOp::Add, dst: vreg, lhs: Physical(Zero), rhs: 0 });
+            }
+        }
 
         // generate and append zero initialization code for the prologue:
         //
@@ -275,25 +300,7 @@ impl CodeGen {
         dst: Location<InfiniteRegister>,
         src: Location<InfiniteRegister>,
     ) {
-        match (dst, src) {
-            (MemoryL(dst), MemoryL(src)) => {
-                // ld t3, y
-                self.emit(Instruction::Ld { dst: TMPR3, src });
-                // sd x, t3
-                self.emit(Instruction::Sd { dst, src: TMPR3 });
-            }
-            // sd x, y
-            (MemoryL(dst), Reg(src)) => self.emit(Instruction::Sd { dst, src }),
-            // ld x, y
-            (Reg(dst), MemoryL(src)) => self.emit(Instruction::Ld { dst, src }),
-            // addi x, y, 0
-            (Reg(dst), Reg(lhs)) => self.emit(Instruction::ArithI {
-                op: ArithOp::Add,
-                dst,
-                lhs,
-                rhs: 0,
-            }),
-        }
+        self.emit_copy_word(dst, src, TMPR3);
     }
 
     /// Load given immediate value to the given location, using `t3` as a temporary register if necessary.
@@ -321,24 +328,17 @@ impl CodeGen {
         src: Location<InfiniteRegister>,
         tmp: InfiniteRegister,
     ) {
-        match (dst, src) {
-            (MemoryL(dst), MemoryL(src)) => {
-                // ld tmp, y
-                self.emit(Instruction::Ld { dst: tmp, src });
-                // sd x, tmp
-                self.emit(Instruction::Sd { dst, src: tmp });
-            }
+        if let Reg(src) = src {
             // sd x, y
-            (MemoryL(dst), Reg(src)) => self.emit(Instruction::Sd { dst, src }),
+            self.emit(Instruction::write(dst, src));
+        } else if let Reg(dst) = dst {
             // ld x, y
-            (Reg(dst), MemoryL(src)) => self.emit(Instruction::Ld { dst, src }),
-            // addi x, y, 0
-            (Reg(dst), Reg(lhs)) => self.emit(Instruction::ArithI {
-                op: ArithOp::Add,
-                dst,
-                lhs,
-                rhs: 0,
-            }),
+            self.emit(Instruction::read(dst, src));
+        } else {
+            // ld tmp, y
+            self.emit(Instruction::read(tmp, src));
+            // sd x, tmp
+            self.emit(Instruction::write(dst, tmp));
         }
     }
 
@@ -456,7 +456,10 @@ impl CodeGen {
         match insn {
             Branch { .. } => todo!(),
             Jump(_) => todo!(),
-            Ret(_) => todo!(),
+            Ret(x) => {
+                self.emit_copy(Reg(Physical(A0)), self.get_loc(x));
+                
+            },
         }
     }
 
