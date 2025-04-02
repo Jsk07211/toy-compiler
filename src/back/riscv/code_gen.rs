@@ -128,7 +128,18 @@ impl CodeGen {
         let structs = program
             .structs()
             .iter()
-            .map(|(_s, _fields)| todo!())
+            .map(|(&s, fields)| {
+                (
+                    s,
+                    fields
+                        .iter()
+                        .enumerate()
+                        .map(|(i, (&id, typ))| {
+                            (id, ((i * 8) as i32, typ.is_ptr() || typ.is_array()))
+                        })
+                        .collect(),
+                )
+            })
             .collect::<Map<Id, Map<Id, (i32, bool)>>>();
 
         CodeGen {
@@ -305,7 +316,7 @@ impl CodeGen {
     /// the given temporary register if necessary.
     ///
     /// Use only when `t3` is not available.
-    pub(super) fn emit_copy_given_reg(
+    pub(super) fn emit_copy_word(
         &mut self,
         dst: Location<InfiniteRegister>,
         src: Location<InfiniteRegister>,
@@ -543,14 +554,12 @@ impl CodeGen {
             //    hdr.set_bit(8 + offset, *is_ptr_is_arr);
             // }
 
-            for (offset, is_ptr_is_arr) in fields.values() {
-                // FIXME: I think the offsets are multiples of 8 but I'm just guessing
-                let pos = offset / 8;
-                hdr.set_bit(8 + pos, *is_ptr_is_arr);
+            for (i, field) in fields.values().enumerate() {
+                hdr.set_bit(i, field.1);
             }
         }
 
-        hdr
+        hdr.try_into().unwrap()
     }
 }
 
