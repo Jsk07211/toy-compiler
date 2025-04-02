@@ -455,6 +455,7 @@ fn lower_stmt(low: &mut Lower, stmt: &Stmt, loop_info: Option<(lir::Id, lir::Id)
                 low.emit_term(Terminal::Jump(lbl_head));
             }
 
+            // False branch will always exist, so we can always generate this label
             low.emit_lbl(lbl_exit);
 
             lbl_exit
@@ -617,10 +618,12 @@ fn lower_exp(low: &mut Lower, e: &Exp) -> lir::Id {
         }
         ast::ExpI::UnOp(op, right) => {
             let lhs = id("_const_0");
-            let rhs = lower_exp(low, right);
 
-            low.locals.insert(lhs, Type::int_ty());
-            low.const_insts.push(Inst::Const { lhs, rhs: 0 });
+            if low.locals.insert(lhs, Type::int_ty()).is_none() {
+                low.const_insts.push(Inst::Const { lhs, rhs: 0 });
+            }
+
+            let rhs = lower_exp(low, right);
 
             match op {
                 ast::UnaryOp::Neg => handle_arith(low, lir::ArithOp::Sub, lhs, rhs),
@@ -636,12 +639,8 @@ fn lower_exp(low: &mut Lower, e: &Exp) -> lir::Id {
                 ast::BinaryOp::Sub => handle_arith(low, lir::ArithOp::Sub, lhs, rhs),
                 ast::BinaryOp::Mul => handle_arith(low, lir::ArithOp::Mul, lhs, rhs),
                 ast::BinaryOp::Div => handle_arith(low, lir::ArithOp::Div, lhs, rhs),
-                ast::BinaryOp::And => {
-                    let ff = id("_const_0");
-                    low.locals.insert(ff, Type::int_ty());
-                    handle_select(low, lhs, rhs, ff)
-                }
-                ast::BinaryOp::Or => handle_select(low, lhs, lhs, rhs),
+                ast::BinaryOp::And => handle_select(low, lhs, rhs, lhs), // If lhs is false, ret lhs
+                ast::BinaryOp::Or => handle_select(low, lhs, lhs, rhs),  // If lhs is false, ret rhs
                 ast::BinaryOp::Eq => handle_cmp(low, lir::RelOp::Eq, lhs, rhs),
                 ast::BinaryOp::NotEq => handle_cmp(low, lir::RelOp::NotEq, lhs, rhs),
                 ast::BinaryOp::Lt => handle_cmp(low, lir::RelOp::Lt, lhs, rhs),
@@ -829,6 +828,43 @@ fn create_cfg(const_insts: &[Inst], tv: &[TvEntry]) -> Map<lir::Id, lir::Block> 
             _ => (),
         }
     }
+
+    // DFS to mark reachable blocks
+    // Stack of block ids to visit, beginning with entry
+    let entry: lir::Id = id("entry");
+    let mut stack: Vec<lir::Id> = vec![entry];
+    // Set of reachable blocks
+    let mut reachable: Set<lir::Id> = Set::new();
+    reachable.insert(entry);
+
+    while let Some(bb_id) = stack.pop() {
+        if let Some(bb) = cfg.get(&bb_id) {
+            stack.push(bb_id);
+
+            let to_visit = match bb.term {
+                Terminal::Branch { guard: _, tt, ff } => vec![tt, ff],
+                Terminal::Jump(intern) => vec![intern],
+                Terminal::Ret(intern) => vec![intern],
+            };
+
+            let mut flag = true;
+
+            for &visit in to_visit.iter() {
+                if reachable.insert(visit) {
+                    stack.push(visit);
+                    flag = false;
+                }
+            }
+
+            if flag {
+                // Finished with block, can remove off stack
+                stack.pop();
+            }
+        }
+    }
+
+    // Remove unreachable blocks from cfg
+    cfg.retain(|bb_id, _| reachable.contains(bb_id));
 
     cfg
 }
