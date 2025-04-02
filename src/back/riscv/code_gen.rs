@@ -88,10 +88,17 @@ impl CodeGen {
     fn get_loc(&self, x: &Id) -> Location<InfiniteRegister> {
         // Map NULL to `zero`.
         if **x == lir::Program::NULL {
-            return Reg(Physical(Zero));
+            Reg(Physical(Zero))
+        } else if let Some(&var) = self.locals.get(x) {
+            // locals and parameters
+            var
+        } else {
+            // globals
+            MemoryL(Global {
+                index: *self.name2global.get(x).unwrap(),
+                offset: 0,
+            })
         }
-
-        todo!()
     }
 
     /// Generate the next virtual register.  Use this only when you need a
@@ -104,10 +111,11 @@ impl CodeGen {
     }
 
     /// Allocate stack space of given size (in bytes).
+    ///
+    /// FIXME: I just allocated space by subtracting space from Sp, but I could be wrong
     fn alloc_stack_space(&mut self, space: i32) -> Memory<InfiniteRegister> {
         assert!(space > 0);
-
-        todo!()
+        Mem(InfiniteRegister::Physical(Sp), -space)
     }
 
     /// Create a code gen object that will be used for generating the code for a
@@ -252,17 +260,95 @@ impl CodeGen {
     /// a temporary register if necessary.
     pub(super) fn emit_copy(
         &mut self,
-        _dst: Location<InfiniteRegister>,
-        _src: Location<InfiniteRegister>,
+        dst: Location<InfiniteRegister>,
+        src: Location<InfiniteRegister>,
     ) {
-        todo!()
+        // match (dst, src) {
+        //     (Reg(dst), Reg(src)) => self.emit(Instruction::ArithI {
+        //         // addi x, y, 0
+        //         op: ArithOp::Add,
+        //         dst,
+        //         lhs: src,
+        //         rhs: 0,
+        //     }),
+        //     (MemoryL(dst_mem), MemoryL(src_mem)) => {
+        //         // ld t3, y
+        //         self.emit(Instruction::Ld {
+        //             dst: Physical(T3),
+        //             src: src_mem,
+        //         });
+        //         // sd x, t3
+        //         self.emit(Instruction::Sd {
+        //             dst: dst_mem,
+        //             src: Physical(T3),
+        //         });
+        //     }
+        //     (MemoryL(dst_mem), Reg(src)) => {
+        //         // sd x, y
+        //         self.emit(Instruction::Sd { dst: dst_mem, src })
+        //     },
+        //     (Reg(dst), MemoryL(src_mem)) => {
+        //         // ld t3, y
+        //         self.emit(Instruction::Ld {
+        //             dst: Physical(T3),
+        //             src: src_mem,
+        //         });
+
+        //         self.emit(Instruction::ArithI {
+        //             // addi x, t3, 0
+        //             op: ArithOp::Add,
+        //             dst,
+        //             lhs: Physical(T3),
+        //             rhs: 0,
+        //         })
+        //     },
+        // }
+
+        let src = match src {
+            Reg(y) => y,
+            MemoryL(y) => {
+                // ld t3, y
+                self.emit(Instruction::Ld {
+                    dst: Physical(T3),
+                    src: y,
+                });
+
+                Physical(T3)
+            }
+        };
+
+        match dst {
+            // addi x, src, 0
+            Reg(dst) => self.emit(Instruction::ArithI {
+                op: ArithOp::Add,
+                dst,
+                lhs: src,
+                rhs: 0,
+            }),
+            // sd dst, src
+            MemoryL(dst) => self.emit(Instruction::Sd { dst, src }),
+        }
     }
 
     /// Load given immediate value to the given location, using `t3` as a temporary register if necessary.
     ///
     /// Use `zero` whenever possible.
-    pub(super) fn emit_const(&mut self, _dst: Location<InfiniteRegister>, _imm: i64) {
-        todo!()
+    ///
+    /// x = $const n => li x, n
+    pub(super) fn emit_const(&mut self, dst: Location<InfiniteRegister>, imm: i64) {
+        match dst {
+            Reg(x) => self.emit(Instruction::Li { dst: x, imm }),
+            MemoryL(dst) => {
+                self.emit(Instruction::Li {
+                    dst: Physical(T3),
+                    imm,
+                });
+                self.emit(Instruction::Sd {
+                    dst,
+                    src: Physical(T3),
+                });
+            }
+        }
     }
 
     /// Create an instruction that moves a word between given locations, using
