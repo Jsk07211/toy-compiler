@@ -284,19 +284,91 @@ impl CodeGen {
 
         // hint: you can use comments like the one below to insert debug
         // information into the instruction stream you are generating:
-        // self.emit(Instruction::Comment(insn.to_string()));
+        self.emit(Instruction::Comment(insn.to_string()));
 
         match insn {
             AllocArray { .. } => todo!(),
             AllocSingle { .. } => todo!(),
-            Arith { .. } => todo!(),
+            Arith {
+                lhs,
+                aop,
+                left,
+                right,
+            } => {
+                // Instruction::Arith { op, dst, lhs, rhs }
+                let left = self.read_to_register(left, TMPR0);
+                let right = self.read_to_register(right, TMPR1);
+
+                let op = match aop {
+                    lir::ArithOp::Add => ArithOp::Add,
+                    lir::ArithOp::Sub => ArithOp::Sub,
+                    lir::ArithOp::Mul => ArithOp::Mul,
+                    lir::ArithOp::Div => ArithOp::Div,
+                };
+
+                if op == ArithOp::Div {
+                    // tmp2 = r == 0
+                    self.emit(Instruction::SCmpZ {
+                        dst: TMPR2,
+                        lhs: left,
+                        cond: Condition::Equal,
+                    });
+                }
+
+                // FIXME: Ask Prof how to use emit_to_loc
+                // self.emit_to_loc(Fn(Instruction::Arith { op: aop, dst: (), lhs: left, rhs: right }), lhs, TMPR3);
+                match self.get_loc(lhs) {
+                    Reg(dst) => {
+                        // `op` lhs, left, right
+                        self.emit(Instruction::Arith {
+                            op,
+                            dst,
+                            lhs: left,
+                            rhs: right,
+                        });
+
+                        if op == ArithOp::Div {
+                            // add tmp0, tmp0, tmp2
+                            self.emit(Instruction::Arith {
+                                op: ArithOp::Add,
+                                dst,
+                                lhs: dst,
+                                rhs: TMPR2,
+                            });
+                        }
+                    }
+                    MemoryL(dst) => {
+                        // `op` tmp0, left, right
+                        self.emit(Instruction::Arith {
+                            op,
+                            dst: TMPR0,
+                            lhs: left,
+                            rhs: right,
+                        });
+
+                        if op == ArithOp::Div {
+                            // add tmp0, tmp0, tmp2
+                            self.emit(Instruction::Arith {
+                                op: ArithOp::Add,
+                                dst: TMPR0,
+                                lhs: TMPR0,
+                                rhs: TMPR2,
+                            });
+                        }
+
+                        // ld lhs, tmp0
+                        self.emit(Instruction::Sd { dst, src: TMPR0 });
+                    }
+                };
+            }
             Call { .. } => todo!(),
             Cmp { .. } => todo!(),
             Const { lhs, rhs } => {
-                self.emit(Instruction::Comment(insn.to_string()));
                 self.emit_const(self.get_loc(lhs), *rhs);
             }
-            Copy { .. } => todo!(),
+            Copy { lhs, rhs } => {
+                self.emit_copy(self.get_loc(lhs), self.get_loc(rhs));
+            }
             Gep { .. } => todo!(),
             Gfp { .. } => todo!(),
             Load { .. } => todo!(),
