@@ -169,19 +169,22 @@ impl CodeGen {
         // Remaining arguments are passed on the stack.
         //
         // We don't need to handle large return values
-        for (i, prm) in f.prms().iter().enumerate() {
-            let src = self.get_loc(&prm.0);
+        for (i, (prm, _)) in f.prms().iter().enumerate() {
+            let src = self.get_loc(prm);
+            let dst;
             if i < 8 {
-                // ld aN, prm
-                self.emit_copy(Reg(ARG_REGISTERS[i]), src);
+                // Load to arg registers in asm_out
                 self.param_registers.push(ARG_REGISTERS[i]);
+                dst = Reg(ARG_REGISTERS[i]);
             } else {
                 // Overflow, add to stack
                 // addi sp, sp, -8
-                let dst = MemoryL(self.alloc_stack_space(8));
+                dst = MemoryL(self.alloc_stack_space(8));
                 // ld 8(sp), src
                 self.emit_copy(dst, src); // FIXME: Idk if this is correct
             }
+            println!("{:?} {:?}", prm, dst);
+            self.locals.insert(*prm, dst);
         }
 
         self.locals = f
@@ -239,7 +242,7 @@ impl CodeGen {
             basic_blocks,
             stack_space: self.stack_space,
             stack_space_needed_for_calls: self.max_stack_space_for_calls,
-            used_registers: Vec::new(),
+            used_registers: self.param_registers.clone(),
         }
     }
 
@@ -289,7 +292,10 @@ impl CodeGen {
             Arith { .. } => todo!(),
             Call { .. } => todo!(),
             Cmp { .. } => todo!(),
-            Const { .. } => todo!(),
+            Const { lhs, rhs } => {
+                self.emit(Instruction::Comment(insn.to_string()));
+                self.emit_const(self.get_loc(lhs), *rhs);
+            }
             Copy { .. } => todo!(),
             Gep { .. } => todo!(),
             Gfp { .. } => todo!(),
@@ -463,6 +469,10 @@ impl CodeGen {
             Jump(_) => todo!(),
             Ret(x) => {
                 self.emit_copy(Reg(Physical(A0)), self.get_loc(x));
+                self.emit(Instruction::Jal {
+                    dst: Physical(Zero),
+                    target: JumpTarget::Local(id("epilogue")),
+                });
             }
         }
     }
