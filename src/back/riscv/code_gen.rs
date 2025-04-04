@@ -110,15 +110,6 @@ impl CodeGen {
         InfiniteRegister::Virtual(r)
     }
 
-    /// Allocate stack space of given size (in bytes).
-    ///
-    /// FIXME: I just allocated space by subtracting space from Sp, but I could be wrong
-    fn alloc_stack_space(&mut self, space: i32) -> Memory<InfiniteRegister> {
-        assert!(space > 0);
-        self.stack_space += space;
-        Mem(InfiniteRegister::Physical(Sp), -space)
-    }
-
     /// Create a code gen object that will be used for generating the code for a
     /// single function.
     pub(super) fn new(program: &lir::Program) -> CodeGen {
@@ -169,21 +160,24 @@ impl CodeGen {
         // Remaining arguments are passed on the stack.
         //
         // We don't need to handle large return values
+
+        // caller allocs space for callee prms
+
+        // todo!("calculate the location of parameters and which argument registers are used");
+
         for (i, (prm, _)) in f.prms().iter().enumerate() {
             let src = self.get_loc(prm);
-            let dst;
-            if i < 8 {
+            let dst = if i < 8 {
                 // Load to arg registers in asm_out
                 self.param_registers.push(ARG_REGISTERS[i]);
-                dst = Reg(ARG_REGISTERS[i]);
+                Reg(ARG_REGISTERS[i])
             } else {
                 // Overflow, add to stack
-                // addi sp, sp, -8
-                dst = MemoryL(self.alloc_stack_space(8));
-                // ld 8(sp), src
-                self.emit_copy(dst, src); // FIXME: Idk if this is correct
-            }
-            println!("{:?} {:?}", prm, dst);
+                // ra + sp = 16
+                let offset = 16 + (i - 8) * 8;
+                MemoryL(Mem(Physical(Fp), offset as i32))
+            };
+
             self.locals.insert(*prm, dst);
         }
 
@@ -201,8 +195,6 @@ impl CodeGen {
 
         let entry = id("entry");
 
-        // FIXME: WHAT
-
         // code for the function prologue, emit instructions here first then put
         // them in the beginning of the entry block (otherwise this part becomes
         // O(n^2).
@@ -212,6 +204,13 @@ impl CodeGen {
         // space (except for calls, which is calculated separately; see the
         // CodeGen struct definition for that).
         assert_eq!(self.stack_space, 2 * WORD_SIZE);
+
+        // generate and append zero initialization code for the prologue:
+        //
+        // 1. initialize all virtual registers to 0 (physical registers are
+        // already guaranteed to be initialized).
+        //
+        // 2. Only when we are adding GC support: move parameters to the stack.
 
         // Init virtual registers to zero
         for (_, &loc) in self.locals.iter() {
@@ -224,13 +223,6 @@ impl CodeGen {
                 });
             }
         }
-
-        // generate and append zero initialization code for the prologue:
-        //
-        // 1. initialize all virtual registers to 0 (physical registers are
-        // already guaranteed to be initialized).
-        //
-        // 2. Only when we are adding GC support: move parameters to the stack.
 
         // prepend the prologue to the entry block's code.
         let entry_insns = &mut basic_blocks.get_mut(&entry).unwrap().instructions;
@@ -310,7 +302,7 @@ impl CodeGen {
                     // tmp2 = r == 0
                     self.emit(Instruction::SCmpZ {
                         dst: TMPR2,
-                        lhs: left,
+                        lhs: right,
                         cond: Condition::Equal,
                     });
                 }
@@ -519,17 +511,22 @@ impl CodeGen {
         loc: Location<InfiniteRegister>,
     ) -> Location<InfiniteRegister> {
         match loc {
-            MemoryL(Mem(dst, offset)) => {
-                // ld r, offset(r)
+            MemoryL(Mem(src, offset)) => {
+                // FIXME: CHANGE TO GET FRESH REG
+                // ld tmp, offset(src)
+                let dst = self.fresh_reg();
                 self.emit(Instruction::Ld {
                     dst,
-                    src: Mem(dst, offset),
+                    src: Mem(src, offset),
                 });
                 MemoryL(Mem(dst, 0))
             }
             Reg(dst) => MemoryL(Mem(dst, 0)),
-            _ => loc, // FIXME: Idk how to handle for globals
+            _ => loc,
         }
+
+        // when i have location, the location will be stored somewhere and i can calc it
+        // but we never deref a global (we only have function pointers) so we never read from and point to
     }
 
     /// Generate code for a terminal LIR instruction
