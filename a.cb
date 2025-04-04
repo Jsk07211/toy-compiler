@@ -1,4 +1,4 @@
-// Docker command: /Users/jazku/Desktop/414/cflat-Jsk07211
+// Docker command: sudo docker run -it -v /Users/jazku/Desktop/414/cflat-Jsk07211:/home/ubuntu/cflat:z cs414
 // Run using cmd: cargo run --bin cflat -- -o asm a.cb
 // fn foo(a: int, b: int, c:int, d:int, e: int, f: int, g: int, h: int, i: int, j: int, k: int) -> int {
 //         let x: int;
@@ -6,7 +6,7 @@
 // }
 
 fn main() -> int {
-    return 5;
+    return (1 >= 0);
 }
 
 // TO ASK:

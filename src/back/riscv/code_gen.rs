@@ -287,7 +287,6 @@ impl CodeGen {
                 left,
                 right,
             } => {
-                // Instruction::Arith { op, dst, lhs, rhs }
                 let left = self.read_to_register(left, TMPR0);
                 let right = self.read_to_register(right, TMPR1);
 
@@ -307,8 +306,6 @@ impl CodeGen {
                     });
                 }
 
-                // FIXME: Ask Prof how to use emit_to_loc
-                // self.emit_to_loc(Fn(Instruction::Arith { op: aop, dst: (), lhs: left, rhs: right }), lhs, TMPR3);
                 match self.get_loc(lhs) {
                     Reg(dst) => {
                         // `op` lhs, left, right
@@ -354,7 +351,49 @@ impl CodeGen {
                 };
             }
             Call { .. } => todo!(),
-            Cmp { .. } => todo!(),
+            Cmp {
+                lhs,
+                rop,
+                left,
+                right,
+            } => {
+                let mut left = self.read_to_register(left, TMPR0);
+                let mut right = self.read_to_register(right, TMPR1);
+                let cond = match rop {
+                    lir::RelOp::Eq => Condition::Equal,
+                    lir::RelOp::NotEq => Condition::NotEqual,
+                    lir::RelOp::Lt => Condition::Less,
+                    lir::RelOp::Gt => Condition::Greater,
+                    lir::RelOp::Lte => {
+                        // a <= b == b > a
+                        right = std::mem::replace(&mut left, right);
+                        Condition::Greater
+                    }
+                    lir::RelOp::Gte => {
+                        // a >= b == b < a
+                        right = std::mem::replace(&mut left, right);
+                        Condition::Less
+                    }
+                };
+
+                self.emit(Instruction::Arith {
+                    op: ArithOp::Sub,
+                    dst: TMPR0,
+                    lhs: left,
+                    rhs: right,
+                });
+                self.emit_to_loc(
+                    |dst| {
+                        (Instruction::SCmpZ {
+                            dst,
+                            lhs: TMPR0,
+                            cond,
+                        })
+                    },
+                    self.get_loc(lhs),
+                    TMPR3,
+                );
+            }
             Const { lhs, rhs } => {
                 self.emit_const(self.get_loc(lhs), *rhs);
             }
@@ -382,15 +421,7 @@ impl CodeGen {
     ///
     /// Use `zero` whenever possible.
     pub(super) fn emit_const(&mut self, dst: Location<InfiniteRegister>, imm: i64) {
-        match dst {
-            Reg(x) => self.emit(Instruction::Li { dst: x, imm }),
-            MemoryL(dst) => {
-                // li t3, n
-                self.emit(Instruction::Li { dst: TMPR3, imm });
-                // sd dst, t3
-                self.emit(Instruction::Sd { dst, src: TMPR3 });
-            }
-        }
+        self.emit_to_loc(|dst| Instruction::Li { dst, imm }, dst, TMPR3);
     }
 
     /// Emit the instruction to copy a word from `src` to `dst`, using
@@ -511,18 +542,16 @@ impl CodeGen {
         loc: Location<InfiniteRegister>,
     ) -> Location<InfiniteRegister> {
         match loc {
-            MemoryL(Mem(src, offset)) => {
-                // FIXME: CHANGE TO GET FRESH REG
+            MemoryL(mem) => {
                 // ld tmp, offset(src)
                 let dst = self.fresh_reg();
                 self.emit(Instruction::Ld {
                     dst,
-                    src: Mem(src, offset),
+                    src: mem.offset(0),
                 });
                 MemoryL(Mem(dst, 0))
             }
             Reg(dst) => MemoryL(Mem(dst, 0)),
-            _ => loc,
         }
 
         // when i have location, the location will be stored somewhere and i can calc it
@@ -538,10 +567,7 @@ impl CodeGen {
             Jump(_) => todo!(),
             Ret(x) => {
                 self.emit_copy(Reg(Physical(A0)), self.get_loc(x));
-                self.emit(Instruction::Jal {
-                    dst: Physical(Zero),
-                    target: JumpTarget::Local(id("epilogue")),
-                });
+                self.emit(Instruction::jump(JumpTarget::Local(id("epilogue"))));
             }
         }
     }
