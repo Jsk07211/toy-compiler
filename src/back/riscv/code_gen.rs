@@ -383,12 +383,10 @@ impl CodeGen {
                     rhs: right,
                 });
                 self.emit_to_loc(
-                    |dst| {
-                        (Instruction::SCmpZ {
-                            dst,
-                            lhs: TMPR0,
-                            cond,
-                        })
+                    |dst| Instruction::SCmpZ {
+                        dst,
+                        lhs: TMPR0,
+                        cond,
                     },
                     self.get_loc(lhs),
                     TMPR3,
@@ -402,8 +400,12 @@ impl CodeGen {
             }
             Gep { .. } => todo!(),
             Gfp { .. } => todo!(),
-            Load { .. } => todo!(),
-            Store { .. } => todo!(),
+            Load { lhs, src } => {
+                self.emit_copy(self.get_loc(lhs), self.get_loc(src));
+            }
+            Store { dst, op } => {
+                self.emit_copy(self.get_loc(dst), self.get_loc(op));
+            }
         }
     }
 
@@ -563,8 +565,17 @@ impl CodeGen {
         use lir::Terminal::*;
 
         match insn {
-            Branch { .. } => todo!(),
-            Jump(_) => todo!(),
+            Branch { guard, tt, ff } => {
+                let lhs = self.read_to_register(guard, TMPR0);
+                self.emit(Instruction::Branch {
+                    cond: Condition::Equal,
+                    lhs,
+                    rhs: Physical(Zero),
+                    target: JumpTarget::Local(*ff),
+                });
+                self.emit(Instruction::jump(JumpTarget::Local(*tt)));
+            }
+            Jump(label) => self.emit(Instruction::jump(JumpTarget::Local(*label))),
             Ret(x) => {
                 self.emit_copy(Reg(Physical(A0)), self.get_loc(x));
                 self.emit(Instruction::jump(JumpTarget::Local(id("epilogue"))));
