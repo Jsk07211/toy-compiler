@@ -160,18 +160,16 @@ impl CodeGen {
         // Remaining arguments are passed on the stack.
         //
         // We don't need to handle large return values
+        self.locals = f
+            .locals()
+            .iter()
+            .map(|(&local, _)| (local, Reg(self.fresh_reg())))
+            .collect();
 
         // caller allocs space for callee prms
-
-        // todo!("calculate the location of parameters and which argument registers are used");
-
         for (i, (prm, _)) in f.prms().iter().enumerate() {
-            let src = self.get_loc(prm);
             let dst = if i < 8 {
                 // Load to arg registers in asm_out
-
-                // FIXME: DO I NEED TO SAVE SPACE HERE FOR THE CALL-CLOBBERED REGISTERS
-                // self.max_stack_space_for_calls += 8;
                 self.param_registers.push(ARG_REGISTERS[i]);
                 Reg(ARG_REGISTERS[i])
             } else {
@@ -182,12 +180,6 @@ impl CodeGen {
 
             self.locals.insert(*prm, dst);
         }
-
-        self.locals = f
-            .locals()
-            .iter()
-            .map(|(&local, _)| (local, Reg(self.fresh_reg())))
-            .collect();
 
         let mut basic_blocks: Map<Id, BasicBlock<InfiniteRegister>> = f
             .body
@@ -352,7 +344,14 @@ impl CodeGen {
                     }
                 };
             }
-            Call { .. } => todo!(),
+            Call { lhs, callee, args } => {
+                let lhs = if let Some(id) = lhs { Some(id) } else { None };
+                self.emit_call(
+                    lhs,
+                    Instruction::call(*callee),
+                    args.iter().map(|arg| self.get_loc(arg)).collect(),
+                );
+            }
             Cmp {
                 lhs,
                 rop,
@@ -423,24 +422,77 @@ impl CodeGen {
             Copy { lhs, rhs } => {
                 self.emit_copy(self.get_loc(lhs), self.get_loc(rhs));
             }
-            Gep { .. } => todo!(),
-            Gfp { .. } => {
-                // let offset = self.get_field_offset(sid, fld);
-                // let src = self.read_to_register(src, TMPR3);
-                // // Get the location which is src
-                // // Get the location which is lhs
-                // // addi lhs, src, offset (sets lhs to point at the correct mem loc for field)
-                // self.emit_to_loc(
-                //     |dst| Instruction::ArithI {
-                //         op: ArithOp::Add,
-                //         dst,
-                //         lhs: src,
-                //         rhs: offset,
-                //     },
-                //     self.get_loc(lhs),
-                //     TMPR3,
-                // );
-                todo!()
+            Gep {
+                lhs,
+                src,
+                idx,
+                checked,
+            } => {
+                let offset = self.read_to_register(idx, TMPR0);
+                let ptr = self.read_to_register(src, TMPR3);
+
+                if *checked {
+                    if let MemoryL(Mem(hdr, _)) = self.get_pointee(MemoryL(Mem(ptr, -WORD_SIZE))) {
+                        // srli hdr, hdr, 3
+                        self.emit(Instruction::ArithI {
+                            op: ArithOp::Srl,
+                            dst: hdr,
+                            lhs: hdr,
+                            rhs: 3,
+                        });
+
+                        // if (offset < 0), j .oob
+                        self.emit(Instruction::Branch {
+                            cond: Condition::Less,
+                            lhs: TMPR3,
+                            rhs: Physical(Zero),
+                            target: JumpTarget::Global(id(".out_of_bounds")),
+                        });
+                        // if (offset >= hdr), j .oob
+                        self.emit(Instruction::Branch {
+                            cond: Condition::GreaterEq,
+                            lhs: TMPR3,
+                            rhs: hdr,
+                            target: JumpTarget::Global(id(".out_of_bounds")),
+                        });
+                    }
+                }
+
+                // slli offset, offset, 3
+                self.emit(Instruction::ArithI {
+                    op: ArithOp::Sll,
+                    dst: offset,
+                    lhs: offset,
+                    rhs: 3,
+                });
+
+                // addi lhs, ptr, offset (sets lhs to point at the correct mem loc for field)
+                self.emit_to_loc(
+                    |dst| Instruction::Arith {
+                        op: ArithOp::Add,
+                        dst,
+                        lhs: ptr,
+                        rhs: offset,
+                    },
+                    self.get_loc(lhs),
+                    TMPR3,
+                );
+            }
+            Gfp { lhs, src, sid, fld } => {
+                let offset = self.get_field_offset(sid, fld);
+                let ptr = self.read_to_register(src, TMPR0);
+
+                // addi lhs, ptr, offset (sets lhs to point at the correct mem loc for field)
+                self.emit_to_loc(
+                    |dst| Instruction::ArithI {
+                        op: ArithOp::Add,
+                        dst,
+                        lhs: ptr,
+                        rhs: offset,
+                    },
+                    self.get_loc(lhs),
+                    TMPR3,
+                );
             }
             Load { lhs, src } => {
                 self.emit_copy(self.get_loc(lhs), self.get_loc(src));
@@ -492,6 +544,14 @@ impl CodeGen {
         }
     }
 
+    fn align(self, size: i32, alignment: i32) -> i32 {
+        let mut new_size = (size / alignment) * alignment;
+        if size % alignment != 0 {
+            new_size += alignment;
+        }
+        return new_size;
+    }
+
     /// Emit a function call.
     ///
     /// This function implements the function call protocol (saving relevant
@@ -505,7 +565,7 @@ impl CodeGen {
         &mut self,
         lhs: Option<&Id>,
         _call_insn: Instruction<InfiniteRegister>,
-        _args: Vec<Argument<InfiniteRegister>>,
+        args: Vec<Argument<InfiniteRegister>>,
     ) {
         let _return_loc = lhs.map(|x| self.get_loc(x));
         // pre-call sequence:
@@ -513,16 +573,64 @@ impl CodeGen {
         // 1. calculate the needed stack space and update the
         //    maximum stack space needed for calls. The stack needs to be
         //    aligned at a 16-byte (2-word) boundary.
+        let call_clobbered = WORD_SIZE * self.param_registers.len() as i32;
+        let overflow_args = 0.max(8 - args.len() as i32);
+        // sp + fp + caller-saved regs (caller arg regs) + overflow regs (callee arg > 8)
+        let mut new = 2 * WORD_SIZE + call_clobbered + overflow_args;
+
+        // Ensure alignment to 16 bytes
+        if new % 2 * WORD_SIZE == WORD_SIZE {
+            new += WORD_SIZE;
+        }
+
+        self.max_stack_space_for_calls = self.max_stack_space_for_calls.max(new);
+
         // 2. save caller-save registers (except temporary registers) these are
         //    all the parameters (a-type registers) that are in use.
+        let insns: Vec<_> = self
+            .param_registers
+            .iter()
+            .enumerate()
+            .map(|(i, prm_reg)| Instruction::Sd {
+                dst: Mem(Physical(Sp), WORD_SIZE * i as i32),
+                src: *prm_reg,
+            })
+            .collect();
+
+        for insn in insns.into_iter() {
+            self.emit(insn);
+        }
+
         // 3. pass arguments through registers then stack, use T3 as a temporary.
+        for (i, arg) in args.iter().enumerate() {
+            if i < 8 {
+                self.emit_copy(Reg(ARG_REGISTERS[i]), *arg);
+            }
+            // FIXME: Figure out the stack stuff later
+        }
 
         // emit the call instruction
 
         // post-return sequence:
         // 1. save the return value from a0 to lhs.
+        if lhs.is_some() {
+            let lhs = self.get_loc(lhs.unwrap());
+            self.emit_copy(lhs, Reg(ARG_REGISTERS[0]));
+        }
         // 2. restore parameter & caller-save registers, except the lhs
-        todo!()
+        let insns: Vec<_> = self
+            .param_registers
+            .iter()
+            .enumerate()
+            .map(|(i, prm_reg)| Instruction::Ld {
+                dst: *prm_reg,
+                src: Mem(Physical(Sp), WORD_SIZE * i as i32),
+            })
+            .collect();
+
+        for insn in insns.into_iter() {
+            self.emit(insn);
+        }
     }
 
     // Emit code for a memory allocation.
@@ -586,20 +694,13 @@ impl CodeGen {
         loc: Location<InfiniteRegister>,
     ) -> Location<InfiniteRegister> {
         match loc {
-            MemoryL(mem) => {
-                // ld tmp, offset(src)
-                let dst = self.fresh_reg();
-                self.emit(Instruction::Ld {
-                    dst,
-                    src: mem.offset(0),
-                });
-                MemoryL(Mem(dst, 0))
+            MemoryL(src) => {
+                // ld tmp3, offset(src)
+                self.emit(Instruction::Ld { dst: TMPR0, src });
+                MemoryL(Mem(TMPR0, 0))
             }
             Reg(dst) => MemoryL(Mem(dst, 0)),
         }
-
-        // when i have location, the location will be stored somewhere and i can calc it
-        // but we never deref a global (we only have function pointers) so we never read from and point to
     }
 
     /// Generate code for a terminal LIR instruction

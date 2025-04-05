@@ -4,6 +4,9 @@
 //         let x: int;
 //         return 1;
 // }
+fn foo(x:int, y: int) -> int { return x - y; }
+fn bar(x:int, y: int) -> int { return x * y; }
+
 fn main() -> int {
-    return (1 > 0) + not (1 < 0) + not (1 == 0) + (1 != 0) + (1 >= 0) + not (1 <= 0) + not 99;
+  return foo(10, 7) + bar(5, 4);
 }
