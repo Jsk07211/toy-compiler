@@ -160,11 +160,6 @@ impl CodeGen {
         // Remaining arguments are passed on the stack.
         //
         // We don't need to handle large return values
-        self.locals = f
-            .locals()
-            .iter()
-            .map(|(&local, _)| (local, Reg(self.fresh_reg())))
-            .collect();
 
         // caller allocs space for callee prms
         for (i, (prm, _)) in f.prms().iter().enumerate() {
@@ -180,12 +175,6 @@ impl CodeGen {
 
             self.locals.insert(*prm, dst);
         }
-
-        let mut basic_blocks: Map<Id, BasicBlock<InfiniteRegister>> = f
-            .body
-            .iter()
-            .map(|(&bb_id, bb)| (bb_id, self.gen_bb(bb)))
-            .collect();
 
         let entry = id("entry");
 
@@ -205,18 +194,35 @@ impl CodeGen {
         // already guaranteed to be initialized).
         //
         // 2. Only when we are adding GC support: move parameters to the stack.
+        for (&local, _) in f.locals().iter() {
+            let dst = self.fresh_reg();
+            // Init virtual registers to zero
+            prologue.push(Instruction::ArithI {
+                op: ArithOp::Add,
+                dst,
+                lhs: Physical(Zero),
+                rhs: 0,
+            });
+            self.locals.insert(local, Reg(dst));
+        }
+
+        let mut basic_blocks: Map<Id, BasicBlock<InfiniteRegister>> = f
+            .body
+            .iter()
+            .map(|(&bb_id, bb)| (bb_id, self.gen_bb(bb)))
+            .collect();
 
         // Init virtual registers to zero
-        for (_, &loc) in self.locals.iter() {
-            if let Reg(vreg) = loc {
-                prologue.push(Instruction::ArithI {
-                    op: ArithOp::Add,
-                    dst: vreg,
-                    lhs: Physical(Zero),
-                    rhs: 0,
-                });
-            }
-        }
+        // for (_, &loc) in self.locals.iter() {
+        //     if let Reg(vreg) = loc {
+        //         prologue.push(Instruction::ArithI {
+        //             op: ArithOp::Add,
+        //             dst: vreg,
+        //             lhs: Physical(Zero),
+        //             rhs: 0,
+        //         });
+        //     }
+        // }
 
         // prepend the prologue to the entry block's code.
         let entry_insns = &mut basic_blocks.get_mut(&entry).unwrap().instructions;
@@ -228,7 +234,7 @@ impl CodeGen {
             basic_blocks,
             stack_space: self.stack_space,
             stack_space_needed_for_calls: self.max_stack_space_for_calls,
-            used_registers: self.param_registers.clone(),
+            used_registers: Vec::new(),
         }
     }
 
@@ -544,14 +550,6 @@ impl CodeGen {
         }
     }
 
-    fn align(self, size: i32, alignment: i32) -> i32 {
-        let mut new_size = (size / alignment) * alignment;
-        if size % alignment != 0 {
-            new_size += alignment;
-        }
-        return new_size;
-    }
-
     /// Emit a function call.
     ///
     /// This function implements the function call protocol (saving relevant
@@ -564,7 +562,7 @@ impl CodeGen {
     fn emit_call(
         &mut self,
         lhs: Option<&Id>,
-        _call_insn: Instruction<InfiniteRegister>,
+        call_insn: Instruction<InfiniteRegister>,
         args: Vec<Argument<InfiniteRegister>>,
     ) {
         let _return_loc = lhs.map(|x| self.get_loc(x));
@@ -574,9 +572,9 @@ impl CodeGen {
         //    maximum stack space needed for calls. The stack needs to be
         //    aligned at a 16-byte (2-word) boundary.
         let call_clobbered = WORD_SIZE * self.param_registers.len() as i32;
-        let overflow_args = 0.max(8 - args.len() as i32);
+        let overflow_args = 0.max(-8 + args.len() as i32);
         // sp + fp + caller-saved regs (caller arg regs) + overflow regs (callee arg > 8)
-        let mut new = 2 * WORD_SIZE + call_clobbered + overflow_args;
+        let mut new = call_clobbered + overflow_args;
 
         // Ensure alignment to 16 bytes
         if new % 2 * WORD_SIZE == WORD_SIZE {
@@ -610,6 +608,7 @@ impl CodeGen {
         }
 
         // emit the call instruction
+        self.emit(call_insn);
 
         // post-return sequence:
         // 1. save the return value from a0 to lhs.

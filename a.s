@@ -25,14 +25,10 @@ bar:
     sd ra, -8(sp)
     addi fp, sp, 0
     addi sp, sp, -32
-    sd a0, 8(sp)
-    sd a1, 16(sp)
     jal zero, bar_entry
 bar_entry:
     addi t4, zero, 0
     sd t4, -24(fp)
-    addi a0, zero, 0
-    addi a1, zero, 0
     # _tmp1 = $arith mul x y
     mul t4, a0, a1
     sd t4, -24(fp)
@@ -41,8 +37,6 @@ bar_entry:
     jal zero, bar_epilogue
 
 bar_epilogue:
-    ld a0, 8(sp)
-    ld a1, 16(sp)
 
     addi sp, sp, 32
     ld ra, -8(sp)
@@ -56,14 +50,10 @@ foo:
     sd ra, -8(sp)
     addi fp, sp, 0
     addi sp, sp, -32
-    sd a0, 8(sp)
-    sd a1, 16(sp)
     jal zero, foo_entry
 foo_entry:
     addi t4, zero, 0
     sd t4, -24(fp)
-    addi a0, zero, 0
-    addi a1, zero, 0
     # _tmp1 = $arith sub x y
     sub t4, a0, a1
     sd t4, -24(fp)
@@ -72,8 +62,6 @@ foo_entry:
     jal zero, foo_epilogue
 
 foo_epilogue:
-    ld a0, 8(sp)
-    ld a1, 16(sp)
 
     addi sp, sp, 32
     ld ra, -8(sp)
@@ -86,7 +74,7 @@ main:
     sd fp, -16(sp)
     sd ra, -8(sp)
     addi fp, sp, 0
-    addi sp, sp, -102
+    addi sp, sp, -80
     jal zero, main_entry
 main_entry:
     addi t4, zero, 0
@@ -120,6 +108,7 @@ main_entry:
     addi a0, t4, 0
     ld t4, -48(fp)
     addi a1, t4, 0
+    jal ra, foo
     addi t4, a0, 0
     sd t4, -56(fp)
     # _tmp2 = $call bar(_const_5, _const_4)
@@ -127,6 +116,7 @@ main_entry:
     addi a0, t4, 0
     ld t4, -32(fp)
     addi a1, t4, 0
+    jal ra, bar
     addi t4, a0, 0
     sd t4, -64(fp)
     # _tmp3 = $arith add _tmp1 _tmp2
@@ -140,7 +130,7 @@ main_entry:
 
 main_epilogue:
 
-    addi sp, sp, 102
+    addi sp, sp, 80
     ld ra, -8(sp)
     ld fp, -16(sp)
     jr ra
