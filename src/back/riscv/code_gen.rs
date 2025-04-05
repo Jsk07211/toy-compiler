@@ -169,13 +169,15 @@ impl CodeGen {
             let src = self.get_loc(prm);
             let dst = if i < 8 {
                 // Load to arg registers in asm_out
+
+                // FIXME: DO I NEED TO SAVE SPACE HERE FOR THE CALL-CLOBBERED REGISTERS
+                // self.max_stack_space_for_calls += 8;
                 self.param_registers.push(ARG_REGISTERS[i]);
                 Reg(ARG_REGISTERS[i])
             } else {
                 // Overflow, add to stack
-                // ra + sp = 16
-                let offset = 16 + (i - 8) * 8;
-                MemoryL(Mem(Physical(Fp), offset as i32))
+                let offset = (i - 8) as i32 * WORD_SIZE;
+                MemoryL(Mem(Physical(Fp), offset))
             };
 
             self.locals.insert(*prm, dst);
@@ -357,23 +359,15 @@ impl CodeGen {
                 left,
                 right,
             } => {
-                let mut left = self.read_to_register(left, TMPR0);
-                let mut right = self.read_to_register(right, TMPR1);
+                let left = self.read_to_register(left, TMPR0);
+                let right = self.read_to_register(right, TMPR1);
                 let cond = match rop {
                     lir::RelOp::Eq => Condition::Equal,
                     lir::RelOp::NotEq => Condition::NotEqual,
                     lir::RelOp::Lt => Condition::Less,
                     lir::RelOp::Gt => Condition::Greater,
-                    lir::RelOp::Lte => {
-                        // a <= b == b > a
-                        right = std::mem::replace(&mut left, right);
-                        Condition::Greater
-                    }
-                    lir::RelOp::Gte => {
-                        // a >= b == b < a
-                        right = std::mem::replace(&mut left, right);
-                        Condition::Less
-                    }
+                    lir::RelOp::Lte => Condition::LessEq,
+                    lir::RelOp::Gte => Condition::GreaterEq,
                 };
 
                 self.emit(Instruction::Arith {
@@ -382,15 +376,46 @@ impl CodeGen {
                     lhs: left,
                     rhs: right,
                 });
-                self.emit_to_loc(
-                    |dst| Instruction::SCmpZ {
-                        dst,
+
+                match cond {
+                    Condition::LessEq => {
+                        // left <= right == !(left > right)
+                        // tmp = (left > right) == 0
+                        self.emit(Instruction::SCmpZ {
+                            dst: TMPR0,
+                            lhs: TMPR0,
+                            cond: Condition::Greater,
+                        });
+                        // tmp = !tmp
+                        self.emit(Instruction::SCmpZ {
+                            dst: TMPR0,
+                            lhs: TMPR0,
+                            cond: Condition::Equal,
+                        });
+                    }
+                    Condition::GreaterEq => {
+                        // left => right == !(left < right)
+                        // tmp = (left < right) == 0
+                        self.emit(Instruction::SCmpZ {
+                            dst: TMPR0,
+                            lhs: TMPR0,
+                            cond: Condition::Less,
+                        });
+                        // tmp = !tmp
+                        self.emit(Instruction::SCmpZ {
+                            dst: TMPR0,
+                            lhs: TMPR0,
+                            cond: Condition::Equal,
+                        });
+                    }
+                    _ => self.emit(Instruction::SCmpZ {
+                        dst: TMPR0,
                         lhs: TMPR0,
                         cond,
-                    },
-                    self.get_loc(lhs),
-                    TMPR3,
-                );
+                    }),
+                }
+
+                self.emit_copy(self.get_loc(lhs), Reg(TMPR0));
             }
             Const { lhs, rhs } => {
                 self.emit_const(self.get_loc(lhs), *rhs);
@@ -399,7 +424,24 @@ impl CodeGen {
                 self.emit_copy(self.get_loc(lhs), self.get_loc(rhs));
             }
             Gep { .. } => todo!(),
-            Gfp { .. } => todo!(),
+            Gfp { .. } => {
+                // let offset = self.get_field_offset(sid, fld);
+                // let src = self.read_to_register(src, TMPR3);
+                // // Get the location which is src
+                // // Get the location which is lhs
+                // // addi lhs, src, offset (sets lhs to point at the correct mem loc for field)
+                // self.emit_to_loc(
+                //     |dst| Instruction::ArithI {
+                //         op: ArithOp::Add,
+                //         dst,
+                //         lhs: src,
+                //         rhs: offset,
+                //     },
+                //     self.get_loc(lhs),
+                //     TMPR3,
+                // );
+                todo!()
+            }
             Load { lhs, src } => {
                 self.emit_copy(self.get_loc(lhs), self.get_loc(src));
             }
@@ -568,12 +610,12 @@ impl CodeGen {
             Branch { guard, tt, ff } => {
                 let lhs = self.read_to_register(guard, TMPR0);
                 self.emit(Instruction::Branch {
-                    cond: Condition::Equal,
+                    cond: Condition::NotEqual,
                     lhs,
                     rhs: Physical(Zero),
-                    target: JumpTarget::Local(*ff),
+                    target: JumpTarget::Local(*tt),
                 });
-                self.emit(Instruction::jump(JumpTarget::Local(*tt)));
+                self.emit(Instruction::jump(JumpTarget::Local(*ff)));
             }
             Jump(label) => self.emit(Instruction::jump(JumpTarget::Local(*label))),
             Ret(x) => {

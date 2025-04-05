@@ -1,0 +1,57 @@
+fn main() -> int {
+let _const_0:int, _const_1:int, _const_10:int, _const_3:int, _const_4:int, _const_5:int, _const_9:int, _tmp1:int, _tmp2:int, x:int, y:int
+
+entry:
+  _const_0 = $const 0
+  _const_1 = $const 1
+  _const_10 = $const 10
+  _const_3 = $const 3
+  _const_4 = $const 4
+  _const_5 = $const 5
+  _const_9 = $const 9
+  _tmp1 = $cmp gt x _const_0
+  $branch _tmp1 lbl1 lbl2
+
+lbl1:
+  _tmp1 = $cmp eq y _const_0
+  $branch _tmp1 lbl4 lbl5
+
+lbl2:
+  _tmp1 = $cmp lte y _const_0
+  $branch _tmp1 lbl7 lbl8
+
+lbl3:
+  _tmp1 = $arith mul x _const_10
+  _tmp2 = $arith add _tmp1 y
+  $ret _tmp2
+
+lbl4:
+  _tmp1 = $arith add x _const_5
+  y = $copy _tmp1
+  $jump lbl6
+
+lbl5:
+  y = $copy _const_4
+  $jump lbl6
+
+lbl6:
+  _tmp1 = $arith add x _const_1
+  x = $copy _tmp1
+  $jump lbl3
+
+lbl7:
+  x = $copy _const_9
+  $jump lbl9
+
+lbl8:
+  y = $copy _const_3
+  $jump lbl9
+
+lbl9:
+  _tmp1 = $arith sub y _const_1
+  y = $copy _tmp1
+  _tmp1 = $arith sub x y
+  x = $copy _tmp1
+  $jump lbl3
+}
+

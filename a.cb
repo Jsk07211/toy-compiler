@@ -4,11 +4,6 @@
 //         let x: int;
 //         return 1;
 // }
-
 fn main() -> int {
-    return (1 >= 0);
+    return (1 > 0) + not (1 < 0) + not (1 == 0) + (1 != 0) + (1 >= 0) + not (1 <= 0) + not 99;
 }
-
-// TO ASK:
-// I'm so confused where I alloc space for locals?
-// Because it doesn't show up in his prologue?
