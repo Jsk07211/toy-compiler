@@ -22,7 +22,7 @@ use super::*;
 use crate::{middle::lir, types::TypeI};
 
 use lir::{id, Id};
-use std::mem;
+use std::{fmt::format, mem};
 
 use PhysicalRegister::*;
 
@@ -196,13 +196,9 @@ impl CodeGen {
         // 2. Only when we are adding GC support: move parameters to the stack.
         for (&local, _) in f.locals().iter() {
             let dst = self.fresh_reg();
-            // Init virtual registers to zero
-            prologue.push(Instruction::ArithI {
-                op: ArithOp::Add,
-                dst,
-                lhs: Physical(Zero),
-                rhs: 0,
-            });
+
+            prologue.push(Instruction::mov(dst, Physical(Zero)));
+
             self.locals.insert(local, Reg(dst));
         }
 
@@ -211,18 +207,6 @@ impl CodeGen {
             .iter()
             .map(|(&bb_id, bb)| (bb_id, self.gen_bb(bb)))
             .collect();
-
-        // Init virtual registers to zero
-        // for (_, &loc) in self.locals.iter() {
-        //     if let Reg(vreg) = loc {
-        //         prologue.push(Instruction::ArithI {
-        //             op: ArithOp::Add,
-        //             dst: vreg,
-        //             lhs: Physical(Zero),
-        //             rhs: 0,
-        //         });
-        //     }
-        // }
 
         // prepend the prologue to the entry block's code.
         let entry_insns = &mut basic_blocks.get_mut(&entry).unwrap().instructions;
@@ -572,14 +556,15 @@ impl CodeGen {
         //    maximum stack space needed for calls. The stack needs to be
         //    aligned at a 16-byte (2-word) boundary.
         let call_clobbered = WORD_SIZE * self.param_registers.len() as i32;
-        let overflow_args = 0.max(-8 + args.len() as i32);
+        let overflow_args = WORD_SIZE * 0.max(-8 + args.len() as i32);
         // sp + fp + caller-saved regs (caller arg regs) + overflow regs (callee arg > 8)
         let mut new = call_clobbered + overflow_args;
 
         // Ensure alignment to 16 bytes
-        if new % 2 * WORD_SIZE == WORD_SIZE {
+        if new % (2 * WORD_SIZE) == WORD_SIZE {
             new += WORD_SIZE;
         }
+        // self.emit(Instruction::Comment(format(format_args!("new {}", new))));
 
         self.max_stack_space_for_calls = self.max_stack_space_for_calls.max(new);
 
@@ -603,8 +588,21 @@ impl CodeGen {
         for (i, arg) in args.iter().enumerate() {
             if i < 8 {
                 self.emit_copy(Reg(ARG_REGISTERS[i]), *arg);
+            } else {
+                self.emit(Instruction::Comment(format(format_args!("arg {:?}", arg))));
+                // FIXME: Figure out the offsets for fp
+                let offset = ((i - 8) as i32 * WORD_SIZE)
+                    + self.stack_space
+                    + self.max_stack_space_for_calls;
+                self.emit(Instruction::Ld {
+                    dst: TMPR3,
+                    src: Mem(Physical(Fp), offset),
+                });
+                self.emit(Instruction::Sd {
+                    dst: Mem(Physical(Sp), 0),
+                    src: TMPR3,
+                });
             }
-            // FIXME: Figure out the stack stuff later
         }
 
         // emit the call instruction
@@ -623,6 +621,7 @@ impl CodeGen {
             .enumerate()
             .map(|(i, prm_reg)| Instruction::Ld {
                 dst: *prm_reg,
+                // TODO: Fix the caller saved regs for overflow args from prev
                 src: Mem(Physical(Sp), WORD_SIZE * i as i32),
             })
             .collect();

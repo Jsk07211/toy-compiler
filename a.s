@@ -1,7 +1,4 @@
 	.section .data
-.globl _bar
-_bar:
-    .quad bar
 .globl _foo
 _foo:
     .quad foo
@@ -18,31 +15,6 @@ invalid_array_length_msg:
 
 	.text
 	.section .text
-    .globl bar
-bar:
-
-    sd fp, -16(sp)
-    sd ra, -8(sp)
-    addi fp, sp, 0
-    addi sp, sp, -32
-    jal zero, bar_entry
-bar_entry:
-    addi t4, zero, 0
-    sd t4, -24(fp)
-    # _tmp1 = $arith mul x y
-    mul t4, a0, a1
-    sd t4, -24(fp)
-    ld t4, -24(fp)
-    addi a0, t4, 0
-    jal zero, bar_epilogue
-
-bar_epilogue:
-
-    addi sp, sp, 32
-    ld ra, -8(sp)
-    ld fp, -16(sp)
-    jr ra
-
     .globl foo
 foo:
 
@@ -54,8 +26,8 @@ foo:
 foo_entry:
     addi t4, zero, 0
     sd t4, -24(fp)
-    # _tmp1 = $arith sub x y
-    sub t4, a0, a1
+    # _const_1 = $const 1
+    li t4, 1
     sd t4, -24(fp)
     ld t4, -24(fp)
     addi a0, t4, 0
@@ -74,7 +46,7 @@ main:
     sd fp, -16(sp)
     sd ra, -8(sp)
     addi fp, sp, 0
-    addi sp, sp, -80
+    addi sp, sp, -112
     jal zero, main_entry
 main_entry:
     addi t4, zero, 0
@@ -91,46 +63,69 @@ main_entry:
     sd t4, -64(fp)
     addi t4, zero, 0
     sd t4, -72(fp)
-    # _const_10 = $const 10
-    li t4, 10
+    addi t4, zero, 0
+    sd t4, -80(fp)
+    addi t4, zero, 0
+    sd t4, -88(fp)
+    addi t4, zero, 0
+    sd t4, -96(fp)
+    # _const_1 = $const 1
+    li t4, 1
     sd t4, -24(fp)
+    # _const_2 = $const 2
+    li t4, 2
+    sd t4, -32(fp)
+    # _const_3 = $const 3
+    li t4, 3
+    sd t4, -40(fp)
     # _const_4 = $const 4
     li t4, 4
-    sd t4, -32(fp)
+    sd t4, -48(fp)
     # _const_5 = $const 5
     li t4, 5
-    sd t4, -40(fp)
+    sd t4, -56(fp)
+    # _const_6 = $const 6
+    li t4, 6
+    sd t4, -64(fp)
     # _const_7 = $const 7
     li t4, 7
-    sd t4, -48(fp)
-    # _tmp1 = $call foo(_const_10, _const_7)
+    sd t4, -72(fp)
+    # _const_8 = $const 8
+    li t4, 8
+    sd t4, -80(fp)
+    # _const_9 = $const 9
+    li t4, 9
+    sd t4, -88(fp)
+    # _tmp1 = $call foo(_const_1, _const_2, _const_3, _const_4, _const_5, _const_6, _const_7, _const_8, _const_9)
     ld t4, -24(fp)
-    addi a0, t4, 0
-    ld t4, -48(fp)
-    addi a1, t4, 0
-    jal ra, foo
-    addi t4, a0, 0
-    sd t4, -56(fp)
-    # _tmp2 = $call bar(_const_5, _const_4)
-    ld t4, -40(fp)
     addi a0, t4, 0
     ld t4, -32(fp)
     addi a1, t4, 0
-    jal ra, bar
-    addi t4, a0, 0
-    sd t4, -64(fp)
-    # _tmp3 = $arith add _tmp1 _tmp2
+    ld t4, -40(fp)
+    addi a2, t4, 0
+    ld t4, -48(fp)
+    addi a3, t4, 0
     ld t4, -56(fp)
-    ld t5, -64(fp)
-    add t4, t4, t5
-    sd t4, -72(fp)
+    addi a4, t4, 0
+    ld t4, -64(fp)
+    addi a5, t4, 0
     ld t4, -72(fp)
+    addi a6, t4, 0
+    ld t4, -80(fp)
+    addi a7, t4, 0
+    # arg Reg(Virtual(8))
+    ld t3, 32(fp)
+    sd t3, 0(sp)
+    jal ra, foo
+    addi t4, a0, 0
+    sd t4, -96(fp)
+    ld t4, -96(fp)
     addi a0, t4, 0
     jal zero, main_epilogue
 
 main_epilogue:
 
-    addi sp, sp, 80
+    addi sp, sp, 112
     ld ra, -8(sp)
     ld fp, -16(sp)
     jr ra
