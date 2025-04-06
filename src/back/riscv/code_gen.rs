@@ -131,6 +131,17 @@ impl CodeGen {
             })
             .collect::<Map<Id, Map<Id, (i32, bool)>>>();
 
+        let mut name2global = program
+            .functions()
+            .keys()
+            .enumerate()
+            .map(|(i, f)| (*f, i))
+            .collect::<Map<Id, usize>>();
+
+        for &ext in program.externs().keys() {
+            name2global.insert(ext, name2global.len());
+        }
+
         CodeGen {
             locals: Map::new(),
             stack_space: 2 * WORD_SIZE, // the stack starts as 2 words for offset (for the frame info)
@@ -140,12 +151,7 @@ impl CodeGen {
             alloc_fn: id(ALLOC_FN),
             structs,
             param_registers: Vec::new(),
-            name2global: program
-                .functions()
-                .keys()
-                .enumerate()
-                .map(|(i, f)| (*f, i))
-                .collect(),
+            name2global,
         }
     }
 
@@ -196,17 +202,13 @@ impl CodeGen {
         //
         // 2. Only when we are adding GC support: move parameters to the stack.
         for (&local, _) in f.locals().iter() {
-            if *local == "_const_0" {
-                // Just use zero register
-                self.locals.insert(local, Reg(Physical(Zero)));
-                continue;
-            }
+            // Just use zero register
+            let dst = if *local == "_const_0" {
+                Physical(Zero)
+            } else {
+                self.fresh_reg()
+            };
 
-            let dst = self.fresh_reg();
-
-            prologue.push(Instruction::Comment(format(format_args!(
-                "local {local:?} dst {dst:?}"
-            ))));
             prologue.push(Instruction::mov(dst, Physical(Zero)));
 
             self.locals.insert(local, Reg(dst));
@@ -346,9 +348,22 @@ impl CodeGen {
             }
             Call { lhs, callee, args } => {
                 let lhs = if let Some(id) = lhs { Some(id) } else { None };
+
+                let call_insn = if let Reg(src) = self.get_loc(callee) {
+                    self.emit(Instruction::Comment(format(format_args!("{src:?}"))));
+
+                    Instruction::Jalr {
+                        dst: Physical(Ra),
+                        target: src,
+                    }
+                } else {
+                    self.emit(Instruction::Comment(format(format_args!("{callee:?}"))));
+                    Instruction::call(*callee)
+                };
+
                 self.emit_call(
                     lhs,
-                    Instruction::call(*callee),
+                    call_insn,
                     args.iter().map(|arg| self.get_loc(arg)).collect(),
                 );
             }
@@ -417,9 +432,7 @@ impl CodeGen {
                 self.emit_copy(self.get_loc(lhs), Reg(TMPR0));
             }
             Const { lhs, rhs } => {
-                if rhs != &0 {
-                    self.emit_const(self.get_loc(lhs), *rhs);
-                }
+                self.emit_const(self.get_loc(lhs), *rhs);
             }
             Copy { lhs, rhs } => {
                 self.emit_copy(self.get_loc(lhs), self.get_loc(rhs));
@@ -561,16 +574,16 @@ impl CodeGen {
         call_insn: Instruction<InfiniteRegister>,
         args: Vec<Argument<InfiniteRegister>>,
     ) {
-        let _return_loc = lhs.map(|x| self.get_loc(x));
+        let return_loc = lhs.map(|x| self.get_loc(x));
         // pre-call sequence:
 
         // 1. calculate the needed stack space and update the
         //    maximum stack space needed for calls. The stack needs to be
         //    aligned at a 16-byte (2-word) boundary.
-        let call_clobbered = WORD_SIZE * self.param_registers.len() as i32;
-        let overflow_args = WORD_SIZE * 0.max(-8 + args.len() as i32);
+        let call_clobbered = self.param_registers.len() as i32;
+        let overflow_args = 0.max(-8 + args.len() as i32);
         // sp + fp + caller-saved regs (caller arg regs) + overflow regs (callee arg > 8)
-        let mut new = call_clobbered + overflow_args;
+        let mut new = (call_clobbered + overflow_args) * WORD_SIZE;
 
         // Ensure alignment to 16 bytes
         if new % (2 * WORD_SIZE) == WORD_SIZE {
@@ -598,40 +611,40 @@ impl CodeGen {
         for (i, arg) in args.iter().enumerate() {
             if i < 8 {
                 self.emit_copy(Reg(ARG_REGISTERS[i]), *arg);
-            } else {
-                // self.emit(Instruction::Comment(format(format_args!("arg {:?}", arg))));
+            } else if let Reg(InfiniteRegister::Virtual(_)) = *arg {
+                // Eg. 0 to -8: Fp, -8 to -16: Sp, -16 to -24: _const_1
+                // self.locals acts as a stack that keeps track of position
+                // let offset = pos_in_local + 16
+                // FIXME: Does the odd/even offset matter? Because I round up to nearest 16, but then
+                // how I index changes?
+                let mut offset = 2 * WORD_SIZE;
 
-                if let Reg(InfiniteRegister::Virtual(_)) = *arg {
-                    // Eg. 0 to -8: Fp, -8 to -16: Sp, -16 to -24: _const_1,
-                    // so to get _const_1, we do -24 to get the start of _const_1
-                    // self.locals acts as a stack that keeps track of position
-                    // let offset = pos_in_local + 24
-
-                    let mut offset = 2 * WORD_SIZE;
-
-                    for (_, loc) in self.locals.iter() {
-                        if loc == arg {
-                            break;
-                        }
-
-                        offset += 8;
+                for (_, loc) in self.locals.iter() {
+                    if loc == arg {
+                        break;
                     }
 
-                    self.emit(Instruction::Ld {
-                        dst: TMPR3,
-                        src: Mem(Physical(Fp), -offset), // FIXME: WRONG OFFSET 100%
-                    });
-
-                    offset = WORD_SIZE * (-8 + i as i32);
-
-                    self.emit(Instruction::Sd {
-                        dst: Mem(Physical(Sp), offset),
-                        src: TMPR3,
-                    });
-                } else {
-                    // Can directly copy register/mem loc to Sp
-                    self.emit_copy(MemoryL(Mem(Physical(Sp), 0)), *arg);
+                    offset += 8;
                 }
+
+                // self.emit(Instruction::Comment(format(format_args!(
+                //     "offset: {offset:?}"
+                // ))));
+
+                self.emit(Instruction::Ld {
+                    dst: TMPR3,
+                    src: Mem(Physical(Fp), -offset),
+                });
+
+                offset = WORD_SIZE * (-8 + i as i32);
+
+                self.emit(Instruction::Sd {
+                    dst: Mem(Physical(Sp), offset),
+                    src: TMPR3,
+                });
+            } else {
+                // Can directly copy register/mem loc to Sp
+                self.emit_copy(MemoryL(Mem(Physical(Sp), 0)), *arg);
             }
         }
 
@@ -640,9 +653,8 @@ impl CodeGen {
 
         // post-return sequence:
         // 1. save the return value from a0 to lhs.
-        if lhs.is_some() {
-            let lhs = self.get_loc(lhs.unwrap());
-            self.emit_copy(lhs, Reg(ARG_REGISTERS[0]));
+        if let Some(loc) = return_loc {
+            self.emit_copy(loc, Reg(ARG_REGISTERS[0]));
         }
         // 2. restore parameter & caller-save registers, except the lhs
         let insns: Vec<_> = self
@@ -650,10 +662,10 @@ impl CodeGen {
             .iter()
             .enumerate()
             .map(|(i, prm_reg)| {
-                let offset = WORD_SIZE * (i as i32 + 0.max(-8 + args.len() as i32));
+                let offset = WORD_SIZE * (i as i32 + overflow_args);
+
                 Instruction::Ld {
                     dst: *prm_reg,
-                    // TODO: Fix the caller saved regs for overflow args from prev
                     src: Mem(Physical(Sp), offset),
                 }
             })

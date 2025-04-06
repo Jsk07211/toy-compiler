@@ -4,15 +4,32 @@
 
 extern print_num: (int) -> int;
 
-fn f() -> int {
-  print_num(10);
-  return 0;
+fn foo(a: int, b: int, c: int, d: int, e: int, f: int, g: int, h: int, i: int, j: int) -> int {
+  print_num(a);
+  a = a * 10 + b;
+  a = a * 10 + c;
+  a = a * 10 + d;
+  a = a * 10 + e;
+  a = a * 10 + f;
+  a = a * 10 + g;
+  a = a * 10 + h;
+  a = a + i;
+  a = a + 10 * j;
+  print_num(b);
+  print_num(c);
+  print_num(d);
+  print_num(e);
+  print_num(f);
+  print_num(g);
+  print_num(h);
+  print_num(i);
+  print_num(j);
+  return a;
 }
 
 fn main() -> int {
-  let g: &() -> int;
-  g = f;
-  g();
-  g();
-  return 0;
+  let x: int;
+  x = foo(1,3,5,7,2,4,6,8,7,-2);
+  x = x - (x / 107) * 107;
+  return x;
 }
