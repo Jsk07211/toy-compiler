@@ -163,6 +163,7 @@ impl CodeGen {
 
         // caller allocs space for callee prms
         for (i, (prm, _)) in f.prms().iter().enumerate() {
+            // self.emit(Instruction::Comment(format(format_args!("prm: {:?}, i {:?}", prm, i))));
             let dst = if i < 8 {
                 // Load to arg registers in asm_out
                 self.param_registers.push(ARG_REGISTERS[i]);
@@ -195,8 +196,17 @@ impl CodeGen {
         //
         // 2. Only when we are adding GC support: move parameters to the stack.
         for (&local, _) in f.locals().iter() {
+            if *local == "_const_0" {
+                // Just use zero register
+                self.locals.insert(local, Reg(Physical(Zero)));
+                continue;
+            }
+
             let dst = self.fresh_reg();
 
+            prologue.push(Instruction::Comment(format(format_args!(
+                "local {local:?} dst {dst:?}"
+            ))));
             prologue.push(Instruction::mov(dst, Physical(Zero)));
 
             self.locals.insert(local, Reg(dst));
@@ -329,7 +339,7 @@ impl CodeGen {
                             });
                         }
 
-                        // ld lhs, tmp0
+                        // sd lhs, tmp0
                         self.emit(Instruction::Sd { dst, src: TMPR0 });
                     }
                 };
@@ -407,7 +417,9 @@ impl CodeGen {
                 self.emit_copy(self.get_loc(lhs), Reg(TMPR0));
             }
             Const { lhs, rhs } => {
-                self.emit_const(self.get_loc(lhs), *rhs);
+                if rhs != &0 {
+                    self.emit_const(self.get_loc(lhs), *rhs);
+                }
             }
             Copy { lhs, rhs } => {
                 self.emit_copy(self.get_loc(lhs), self.get_loc(rhs));
@@ -564,8 +576,6 @@ impl CodeGen {
         if new % (2 * WORD_SIZE) == WORD_SIZE {
             new += WORD_SIZE;
         }
-        // self.emit(Instruction::Comment(format(format_args!("new {}", new))));
-
         self.max_stack_space_for_calls = self.max_stack_space_for_calls.max(new);
 
         // 2. save caller-save registers (except temporary registers) these are
@@ -589,19 +599,39 @@ impl CodeGen {
             if i < 8 {
                 self.emit_copy(Reg(ARG_REGISTERS[i]), *arg);
             } else {
-                self.emit(Instruction::Comment(format(format_args!("arg {:?}", arg))));
-                // FIXME: Figure out the offsets for fp
-                let offset = ((i - 8) as i32 * WORD_SIZE)
-                    + self.stack_space
-                    + self.max_stack_space_for_calls;
-                self.emit(Instruction::Ld {
-                    dst: TMPR3,
-                    src: Mem(Physical(Fp), offset),
-                });
-                self.emit(Instruction::Sd {
-                    dst: Mem(Physical(Sp), 0),
-                    src: TMPR3,
-                });
+                // self.emit(Instruction::Comment(format(format_args!("arg {:?}", arg))));
+
+                if let Reg(InfiniteRegister::Virtual(_)) = *arg {
+                    // Eg. 0 to -8: Fp, -8 to -16: Sp, -16 to -24: _const_1,
+                    // so to get _const_1, we do -24 to get the start of _const_1
+                    // self.locals acts as a stack that keeps track of position
+                    // let offset = pos_in_local + 24
+
+                    let mut offset = 2 * WORD_SIZE;
+
+                    for (_, loc) in self.locals.iter() {
+                        if loc == arg {
+                            break;
+                        }
+
+                        offset += 8;
+                    }
+
+                    self.emit(Instruction::Ld {
+                        dst: TMPR3,
+                        src: Mem(Physical(Fp), -offset), // FIXME: WRONG OFFSET 100%
+                    });
+
+                    offset = WORD_SIZE * (-8 + i as i32);
+
+                    self.emit(Instruction::Sd {
+                        dst: Mem(Physical(Sp), offset),
+                        src: TMPR3,
+                    });
+                } else {
+                    // Can directly copy register/mem loc to Sp
+                    self.emit_copy(MemoryL(Mem(Physical(Sp), 0)), *arg);
+                }
             }
         }
 
@@ -619,10 +649,13 @@ impl CodeGen {
             .param_registers
             .iter()
             .enumerate()
-            .map(|(i, prm_reg)| Instruction::Ld {
-                dst: *prm_reg,
-                // TODO: Fix the caller saved regs for overflow args from prev
-                src: Mem(Physical(Sp), WORD_SIZE * i as i32),
+            .map(|(i, prm_reg)| {
+                let offset = WORD_SIZE * (i as i32 + 0.max(-8 + args.len() as i32));
+                Instruction::Ld {
+                    dst: *prm_reg,
+                    // TODO: Fix the caller saved regs for overflow args from prev
+                    src: Mem(Physical(Sp), offset),
+                }
             })
             .collect();
 
