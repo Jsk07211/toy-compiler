@@ -22,7 +22,7 @@ use super::*;
 use crate::{middle::lir, types::TypeI};
 
 use lir::{id, Id};
-use std::{fmt::format, mem};
+use std::{fmt::format, i32, mem};
 
 use PhysicalRegister::*;
 
@@ -627,10 +627,6 @@ impl CodeGen {
                     offset += 8;
                 }
 
-                // self.emit(Instruction::Comment(format(format_args!(
-                //     "offset: {offset:?}"
-                // ))));
-
                 self.emit(Instruction::Ld {
                     dst: TMPR3,
                     src: Mem(Physical(Fp), -offset),
@@ -684,9 +680,38 @@ impl CodeGen {
         // When allocating memory, we also need to allocate the space for the
         // array/object header and initialize it:
         //
-        // 1. For array allocations only:
-        //    - check if the array length is valid (positive, <= max array length).
+        if let Some(num_elems) = num_elems {
+            // 1. For array allocations only:
+            //    - check if the array length is valid (positive, <= max array length).
+
+            // if (num_elems < 0), j .oob
+            self.emit(Instruction::Branch {
+                cond: Condition::Less,
+                lhs: num_elems,
+                rhs: Physical(Zero),
+                target: JumpTarget::Global(id(".out_of_bounds")),
+            });
+
+            // Max is 2^61 - 1, but RISCV imm is 12 bits
+            // tmp3 = num_elems - MAX_ELEM
+            self.emit(Instruction::ArithI {
+                op: ArithOp::Sub,
+                dst: TMPR3,
+                lhs: num_elems,
+                rhs: 1 << 11,
+            });
+
+            // if (tmp3 <= 0), j .oob
+            self.emit(Instruction::Branch {
+                cond: Condition::LessEq,
+                lhs: TMPR3,
+                rhs: Physical(Zero),
+                target: JumpTarget::Global(id(".out_of_bounds")),
+            });
+        }
+
         // 2. lhs = alloc(num_elems + WORD_SIZE)
+
         // 3. store header -> lhs
         // 4. make lhs point to the start of the first element's data.
         //
@@ -844,7 +869,6 @@ impl CodeGen {
             hdr.set_bits(3..63, 0); // for arrays, this function sets the bits for the number of elements to 0
         } else if typ.is_not_struct_typ() {
             hdr.set_bits(2..7, 1); // hdr[2:7] for n_fields, treat primitives as single-word structs
-                                   // FIXME: See if I can remove check for is_array here
             hdr.set_bit(8, typ.is_ptr() || typ.is_array()); // hdr[8] corresponds to first field, indicates if only field is ptr/array
         } else {
             // Get fields
