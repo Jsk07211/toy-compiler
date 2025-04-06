@@ -258,7 +258,9 @@ impl CodeGen {
         tmp: InfiniteRegister,
     ) {
         match loc {
-            Reg(r) => self.emit(insn(r)),
+            Reg(r) => {
+                self.emit(insn(r));
+            }
             MemoryL(dst) => {
                 self.emit(insn(tmp));
                 self.emit(Instruction::Sd { dst, src: tmp });
@@ -276,7 +278,9 @@ impl CodeGen {
 
         match insn {
             AllocArray { .. } => todo!(),
-            AllocSingle { .. } => todo!(),
+            AllocSingle { lhs, typ } => {
+                self.emit_alloc(lhs, None, typ);
+            }
             Arith {
                 lhs,
                 aop,
@@ -708,13 +712,81 @@ impl CodeGen {
                 rhs: Physical(Zero),
                 target: JumpTarget::Global(id(".out_of_bounds")),
             });
+            // 2. tmp3 = num_elems * WORD_SIZE
+            // FIXME: Should I hsave this to a temp reg???
+            self.emit(Instruction::ArithI {
+                op: ArithOp::Sll,
+                dst: num_elems,
+                lhs: num_elems,
+                rhs: 3,
+            });
+            // a0 = num_elems + WORD_SIZE
+            self.emit(Instruction::ArithI {
+                op: ArithOp::Add,
+                dst: Physical(A0),
+                lhs: num_elems,
+                rhs: WORD_SIZE,
+            });
+        } else {
+            // 2. a0 = num_elems + WORD_SIZE
+            self.emit(Instruction::ArithI {
+                op: ArithOp::Add,
+                dst: Physical(A0),
+                lhs: Physical(Zero),
+                rhs: 2 * WORD_SIZE,
+            });
         }
 
         // 2. lhs = alloc(num_elems + WORD_SIZE)
+        self.emit_call(
+            Some(lhs),
+            Instruction::call(id(ALLOC_FN)),
+            self.param_registers.iter().map(|&r| Reg(r)).collect(),
+        );
 
         // 3. store header -> lhs
-        // 4. make lhs point to the start of the first element's data.
-        //
+        let header = self.compute_obj_hdr(num_elems.is_some(), *typ);
+        let lhs_loc = self.get_loc(lhs);
+
+        self.emit(Instruction::Comment(format(format_args!("Get header"))));
+        if let Some(num_elems) = num_elems {
+            // FIXME: WE DID NUM_ELEMS << 3, so it should be okay?
+            // FIXME: Not sure if the value will get clobbered during function call
+            self.emit(Instruction::Arith {
+                op: ArithOp::Or,
+                dst: TMPR3,
+                lhs: num_elems,
+                rhs: TMPR3,
+            });
+        }
+
+        self.emit(Instruction::Li {
+            dst: TMPR0,
+            imm: header,
+        });
+
+        if let Reg(loc) = lhs_loc {
+            self.emit(Instruction::Comment(format(format_args!(
+                "store header -> lhs"
+            ))));
+            self.emit(Instruction::Sd {
+                dst: Mem(loc, 0),
+                src: TMPR0,
+            });
+
+            // 4. make lhs point to the start of the first element's data.
+            self.emit(Instruction::Comment(format(format_args!(
+                "Point to start of first elem"
+            ))));
+            self.emit(Instruction::ArithI {
+                op: ArithOp::Add,
+                dst: loc,
+                lhs: loc,
+                rhs: 8,
+            });
+            self.emit(Instruction::mov(loc, Physical(Zero)));
+        }
+
         // After the execution of this instruction, the memory should look like:
         //
         //        +--------+
@@ -728,15 +800,11 @@ impl CodeGen {
         //        +--------+  <-+
         //
         // See the comment on `compute_obj_hdr` for object headers.
-        let _header = self.compute_obj_hdr(num_elems.is_some(), *typ);
-        let _lhs_loc = self.get_loc(lhs);
 
         // Note: if you are generating the code to allocate an array, you need
         // to generate code that writes the number of elements to the header
         // too. `compute_obj_hdr` does not do that because the array length is
         // unknown at compile time.
-
-        todo!()
     }
 
     /// Return the size of given type in terms of bytes.

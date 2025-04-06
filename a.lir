@@ -1,38 +1,10 @@
-funptr bar: &(int, int) -> int
-funptr foo: &(int, int) -> int
-
-fn bar(x:int, y:int) -> int {
-let _tmp1:int
-
-entry:
-  _tmp1 = $arith mul x y
-  $ret _tmp1
-}
-
-fn foo(x:int, y:int) -> int {
-let _tmp1:int
-
-entry:
-  _tmp1 = $arith sub x y
-  $ret _tmp1
-}
-
 fn main() -> int {
-let _const_10:int, _const_4:int, _const_5:int, _const_7:int, _tmp1:int, _tmp2:int, f:&(int, int) -> int, x:int
+let _tmp1:&int, x:&int
 
 entry:
-  _const_10 = $const 10
-  _const_4 = $const 4
-  _const_5 = $const 5
-  _const_7 = $const 7
-  f = $copy foo
-  _tmp1 = $call f(_const_10, _const_7)
-  _tmp2 = $arith add x _tmp1
-  x = $copy _tmp2
-  f = $copy bar
-  _tmp2 = $call f(_const_5, _const_4)
-  _tmp1 = $arith add x _tmp2
+  _tmp1 = $alloc_single int
   x = $copy _tmp1
-  $ret x
+  _tmp1 = $load x
+  $ret _tmp1
 }
 
