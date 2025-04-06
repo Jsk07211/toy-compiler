@@ -209,6 +209,7 @@ impl CodeGen {
                 self.fresh_reg()
             };
 
+            prologue.push(Instruction::Comment(format(format_args!("Local {:?} : {:?}", local, dst))));
             prologue.push(Instruction::mov(dst, Physical(Zero)));
 
             self.locals.insert(local, Reg(dst));

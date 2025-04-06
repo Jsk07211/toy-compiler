@@ -3,15 +3,37 @@
 // Run using cmd: cargo run --bin cflat -- -o lir a.cb > a.lir
 // Run using cmd: cargo run --bin vm -- a.lir
 
-// Compile: riscv64-unknown-linux-gnu-gcc -g -fPIC runtime/cflat_lib_riscv.c a.s -o a
-// Run: qemu-riscv64 ./a ; echo "the exit code is $?"
+// TO RUN MY ASM
+// cargo run --bin cflat -- -o asm a.cb > a.s
+// riscv64-unknown-linux-gnu-gcc -g -fPIC runtime/cflat_lib_riscv.c a.s -o a
+// qemu-riscv64 ./a ; echo "the exit code is $?"
+
+// TO RUN PROF'S ASM
+// riscv64-unknown-linux-gnu-gcc -g -fPIC runtime/cflat_lib_riscv.c b.s -o b
+// qemu-riscv64 ./b ; echo "the exit code is $?"
+
+// extern print_num: (int) -> int;
+// 
+// struct foo {
+//   a: int
+// }
+// 
+// fn main() -> int {
+//     let x: &foo;
+//     x = new foo;
+//     print_num(x.a);
+//     x.a = 1;
+//     print_num(x.a);
+//     return x.a;
+// }
 
 extern print_num: (int) -> int;
 
 fn main() -> int {
     let x: &int;
-    print_num(1);
     x = new int;
-    print_num(x);
-    return x.*;
+    print_num(x.*);
+    x.* = 1;
+    print_num(x.*);
+    return x.* + 5;
 }

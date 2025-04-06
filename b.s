@@ -18,7 +18,7 @@ main:
     sd fp, -16(sp)
     sd ra, -8(sp)
     addi fp, sp, 0
-    addi sp, sp, -48
+    addi sp, sp, -64
     jal zero, main_entry
 main_entry:
     addi t4, zero, 0
@@ -27,33 +27,80 @@ main_entry:
     sd t4, -32(fp)
     addi t4, zero, 0
     sd t4, -40(fp)
-    # _tmp1 = $alloc_single int
+    addi t4, zero, 0
+    sd t4, -48(fp)
+    addi t4, zero, 0
+    sd t4, -56(fp)
+    # _const_1 = $const 1
+    li t4, 1
+    sd t4, -24(fp)
+    # _tmp1 = $alloc_single foo
     li t0, 16
     addi a0, t0, 0
     jal ra, _cflat_alloc
     addi t4, a0, 0
-    sd t4, -24(fp)
-    li t0, 4
-    ld t4, -24(fp)
-    sd t0, 0(t4)
-    ld t4, -24(fp)
-    addi t4, t4, 8
-    sd t4, -24(fp)
-    # x = $copy _tmp1
-    ld t4, -24(fp)
-    addi t4, t4, 0
     sd t4, -40(fp)
-    # _tmp2 = $load x
+    li t0, 4
     ld t4, -40(fp)
-    ld t5, 0(t4)
-    sd t5, -32(fp)
+    sd t0, 0(t4)
+    ld t4, -40(fp)
+    addi t4, t4, 8
+    sd t4, -40(fp)
+    # x = $copy _tmp1
+    ld t4, -40(fp)
+    addi t4, t4, 0
+    sd t4, -56(fp)
+    # _inner2 = $gfp x foo::a
+    ld t4, -56(fp)
+    addi t1, t4, 0
+    addi t4, t1, 0
+    sd t4, -32(fp)
+    # _tmp3 = $load _inner2
     ld t4, -32(fp)
+    ld t5, 0(t4)
+    sd t5, -48(fp)
+    # $call print_num(_tmp3)
+    ld t4, -48(fp)
+    addi a0, t4, 0
+    jal ra, print_num
+    # _inner2 = $gfp x foo::a
+    ld t4, -56(fp)
+    addi t1, t4, 0
+    addi t4, t1, 0
+    sd t4, -32(fp)
+    # $store _inner2 _const_1
+    ld t4, -32(fp)
+    ld t5, -24(fp)
+    sd t5, 0(t4)
+    # _inner2 = $gfp x foo::a
+    ld t4, -56(fp)
+    addi t1, t4, 0
+    addi t4, t1, 0
+    sd t4, -32(fp)
+    # _tmp3 = $load _inner2
+    ld t4, -32(fp)
+    ld t5, 0(t4)
+    sd t5, -48(fp)
+    # $call print_num(_tmp3)
+    ld t4, -48(fp)
+    addi a0, t4, 0
+    jal ra, print_num
+    # _inner2 = $gfp x foo::a
+    ld t4, -56(fp)
+    addi t1, t4, 0
+    addi t4, t1, 0
+    sd t4, -32(fp)
+    # _tmp3 = $load _inner2
+    ld t4, -32(fp)
+    ld t5, 0(t4)
+    sd t5, -48(fp)
+    ld t4, -48(fp)
     addi a0, t4, 0
     jal zero, main_epilogue
 
 main_epilogue:
 
-    addi sp, sp, 48
+    addi sp, sp, 64
     ld ra, -8(sp)
     ld fp, -16(sp)
     jr ra
@@ -67,3 +114,5 @@ main_epilogue:
 .invalid_array_length:
     la a0, invalid_array_length_msg
     call _cflat_panic
+
+

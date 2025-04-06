@@ -18,59 +18,94 @@ main:
     sd fp, -16(sp)
     sd ra, -8(sp)
     addi fp, sp, 0
-    addi sp, sp, -48
+    addi sp, sp, -80
     jal zero, main_entry
 main_entry:
+    # Local "_const_1" : Virtual(0)
     addi t4, zero, 0
     sd t4, -24(fp)
+    # Local "_const_5" : Virtual(1)
     addi t4, zero, 0
     sd t4, -32(fp)
+    # Local "_tmp1" : Virtual(2)
     addi t4, zero, 0
     sd t4, -40(fp)
+    # Local "_tmp2" : Virtual(3)
+    addi t4, zero, 0
+    sd t4, -48(fp)
+    # Local "_tmp3" : Virtual(4)
+    addi t4, zero, 0
+    sd t4, -56(fp)
+    # Local "_tmp4" : Virtual(5)
+    addi t4, zero, 0
+    sd t4, -64(fp)
+    # Local "x" : Virtual(6)
+    addi t4, zero, 0
+    sd t4, -72(fp)
     # _const_1 = $const 1
     li t4, 1
     sd t4, -24(fp)
-    # $call print_num(_const_1)
-    # "print_num"
-    ld t4, -24(fp)
-    addi a0, t4, 0
-    jal ra, print_num
+    # _const_5 = $const 5
+    li t4, 5
+    sd t4, -32(fp)
     # _tmp1 = $alloc_single int
     addi a0, zero, 16
     jal ra, _cflat_alloc
     addi t4, a0, 0
-    sd t4, -32(fp)
+    sd t4, -40(fp)
     # Get header
     li t0, 4
     # store header -> lhs
-    ld t4, -32(fp)
+    ld t4, -40(fp)
     sd t0, 0(t4)
     # Point to start of first elem
-    ld t4, -32(fp)
+    ld t4, -40(fp)
     addi t4, t4, 8
-    sd t4, -32(fp)
+    sd t4, -40(fp)
     addi t4, zero, 0
-    sd t4, -32(fp)
+    sd t4, -40(fp)
     # x = $copy _tmp1
-    ld t4, -32(fp)
+    ld t4, -40(fp)
+    addi t4, t4, 0
+    sd t4, -72(fp)
+    # _tmp1 = $load x
+    ld t4, -72(fp)
     addi t4, t4, 0
     sd t4, -40(fp)
-    # $call print_num(x)
+    # $call print_num(_tmp1)
     # "print_num"
     ld t4, -40(fp)
     addi a0, t4, 0
     jal ra, print_num
-    # _tmp1 = $load x
-    ld t4, -40(fp)
+    # $store x _const_1
+    ld t4, -24(fp)
     addi t4, t4, 0
-    sd t4, -32(fp)
-    ld t4, -32(fp)
+    sd t4, -72(fp)
+    # _tmp2 = $load x
+    ld t4, -72(fp)
+    addi t4, t4, 0
+    sd t4, -48(fp)
+    # $call print_num(_tmp2)
+    # "print_num"
+    ld t4, -48(fp)
+    addi a0, t4, 0
+    jal ra, print_num
+    # _tmp3 = $load x
+    ld t4, -72(fp)
+    addi t4, t4, 0
+    sd t4, -56(fp)
+    # _tmp4 = $arith add _tmp3 _const_5
+    ld t4, -56(fp)
+    ld t5, -32(fp)
+    add t4, t4, t5
+    sd t4, -64(fp)
+    ld t4, -64(fp)
     addi a0, t4, 0
     jal zero, main_epilogue
 
 main_epilogue:
 
-    addi sp, sp, 48
+    addi sp, sp, 80
     ld ra, -8(sp)
     ld fp, -16(sp)
     jr ra
