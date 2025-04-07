@@ -209,7 +209,10 @@ impl CodeGen {
                 self.fresh_reg()
             };
 
-            prologue.push(Instruction::Comment(format(format_args!("Local {:?} : {:?}", local, dst))));
+            prologue.push(Instruction::Comment(format(format_args!(
+                "Local {:?} : {:?}",
+                local, dst
+            ))));
             prologue.push(Instruction::mov(dst, Physical(Zero)));
 
             self.locals.insert(local, Reg(dst));
@@ -499,20 +502,30 @@ impl CodeGen {
                 );
             }
             Gfp { lhs, src, sid, fld } => {
+                // FIXME: THE DEREF IS JUST GETTING THE OFFSET
                 let offset = self.get_field_offset(sid, fld);
-                let ptr = self.read_to_register(src, TMPR0);
+                self.emit(Instruction::Comment(format(format_args!(
+                    "offset: {offset:?}"
+                ))));
 
-                // addi lhs, ptr, offset (sets lhs to point at the correct mem loc for field)
-                self.emit_to_loc(
-                    |dst| Instruction::ArithI {
-                        op: ArithOp::Add,
-                        dst,
-                        lhs: ptr,
-                        rhs: offset,
-                    },
-                    self.get_loc(lhs),
-                    TMPR3,
-                );
+                let ptr = self.get_loc(src);
+
+                // // addi lhs, ptr, offset (sets lhs to point at the correct mem loc for field)
+                // self.emit(Instruction::Comment(format(format_args!("ptr: {:?}", ptr))));
+
+                if let Reg(p) = ptr {
+                    self.emit(Instruction::Comment(format(format_args!("ptr: {:?}", ptr))));
+                    self.emit_to_loc(
+                        |dst| Instruction::ArithI {
+                            op: ArithOp::Add,
+                            dst,
+                            lhs: p,
+                            rhs: offset,
+                        },
+                        self.get_loc(lhs),
+                        TMPR3,
+                    );
+                }
             }
             Load { lhs, src } => {
                 self.emit_copy(self.get_loc(lhs), self.get_loc(src));

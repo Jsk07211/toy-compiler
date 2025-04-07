@@ -24,19 +24,19 @@ main_entry:
     # Local "_const_1" : Virtual(0)
     addi t4, zero, 0
     sd t4, -24(fp)
-    # Local "_const_5" : Virtual(1)
+    # Local "_inner2" : Virtual(1)
     addi t4, zero, 0
     sd t4, -32(fp)
     # Local "_tmp1" : Virtual(2)
     addi t4, zero, 0
     sd t4, -40(fp)
-    # Local "_tmp2" : Virtual(3)
+    # Local "_tmp3" : Virtual(3)
     addi t4, zero, 0
     sd t4, -48(fp)
-    # Local "_tmp3" : Virtual(4)
+    # Local "_tmp4" : Virtual(4)
     addi t4, zero, 0
     sd t4, -56(fp)
-    # Local "_tmp4" : Virtual(5)
+    # Local "_tmp5" : Virtual(5)
     addi t4, zero, 0
     sd t4, -64(fp)
     # Local "x" : Virtual(6)
@@ -45,16 +45,13 @@ main_entry:
     # _const_1 = $const 1
     li t4, 1
     sd t4, -24(fp)
-    # _const_5 = $const 5
-    li t4, 5
-    sd t4, -32(fp)
-    # _tmp1 = $alloc_single int
+    # _tmp1 = $alloc_single foo
     addi a0, zero, 16
     jal ra, _cflat_alloc
     addi t4, a0, 0
     sd t4, -40(fp)
     # Get header
-    li t0, 4
+    li t0, 8
     # store header -> lhs
     ld t4, -40(fp)
     sd t0, 0(t4)
@@ -68,36 +65,55 @@ main_entry:
     ld t4, -40(fp)
     addi t4, t4, 0
     sd t4, -72(fp)
-    # _tmp1 = $load x
+    # _inner2 = $gfp x foo::c
+    # offset: 16
+    # ptr: Reg(Virtual(6))
     ld t4, -72(fp)
-    addi t4, t4, 0
-    sd t4, -40(fp)
-    # $call print_num(_tmp1)
-    # "print_num"
-    ld t4, -40(fp)
-    addi a0, t4, 0
-    jal ra, print_num
-    # $store x _const_1
-    ld t4, -24(fp)
-    addi t4, t4, 0
-    sd t4, -72(fp)
-    # _tmp2 = $load x
-    ld t4, -72(fp)
+    addi t4, t4, 16
+    sd t4, -32(fp)
+    # _tmp3 = $load _inner2
+    ld t4, -32(fp)
     addi t4, t4, 0
     sd t4, -48(fp)
-    # $call print_num(_tmp2)
+    # $call print_num(_tmp3)
     # "print_num"
     ld t4, -48(fp)
     addi a0, t4, 0
     jal ra, print_num
-    # _tmp3 = $load x
+    # _inner2 = $gfp x foo::b
+    # offset: 8
+    # ptr: Reg(Virtual(6))
     ld t4, -72(fp)
+    addi t4, t4, 8
+    sd t4, -32(fp)
+    # $store _inner2 _const_1
+    ld t4, -24(fp)
+    addi t4, t4, 0
+    sd t4, -32(fp)
+    # _inner2 = $gfp x foo::b
+    # offset: 8
+    # ptr: Reg(Virtual(6))
+    ld t4, -72(fp)
+    addi t4, t4, 8
+    sd t4, -32(fp)
+    # _tmp4 = $load _inner2
+    ld t4, -32(fp)
     addi t4, t4, 0
     sd t4, -56(fp)
-    # _tmp4 = $arith add _tmp3 _const_5
+    # $call print_num(_tmp4)
+    # "print_num"
     ld t4, -56(fp)
-    ld t5, -32(fp)
-    add t4, t4, t5
+    addi a0, t4, 0
+    jal ra, print_num
+    # _inner2 = $gfp x foo::b
+    # offset: 8
+    # ptr: Reg(Virtual(6))
+    ld t4, -72(fp)
+    addi t4, t4, 8
+    sd t4, -32(fp)
+    # _tmp5 = $load _inner2
+    ld t4, -32(fp)
+    addi t4, t4, 0
     sd t4, -64(fp)
     ld t4, -64(fp)
     addi a0, t4, 0
