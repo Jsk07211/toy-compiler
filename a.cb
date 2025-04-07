@@ -12,14 +12,31 @@
 // riscv64-unknown-linux-gnu-gcc -g -fPIC runtime/cflat_lib_riscv.c b.s -o b
 // qemu-riscv64 ./b ; echo "the exit code is $?"
 
-struct foo {
+extern print_num: (int) -> int;
+
+struct s {
   f1: int,
-  f2: &foo
+  f2: int,
+  f3: int
+}
+
+fn foo(x:int, y:int) -> &s {
+  let p: &s;
+  print_num(x);
+  print_num(y);
+  p = new s;
+  p.f1 = x;
+  p.f2 = x + y;
+  p.f3 = x + y + y;
+  return p;
 }
 
 fn main() -> int {
-    let x: &foo;
-    x = new foo;
-    x.f1 = 7;
-    return x.f1;
+  let p:&s;
+  p = new s;
+  p = foo(3, 2);
+  print_num(p.f1);
+  print_num(p.f2);
+  print_num(p.f3);
+  return 0;
 }

@@ -205,6 +205,8 @@ impl CodeGen {
             // Just use zero register
             let dst = if *local == "_const_0" {
                 Physical(Zero)
+                // FIXME: Something weird happens for direct_call6 if I just make a fresh reg
+                // self.fresh_reg()
             } else {
                 self.fresh_reg()
             };
@@ -502,32 +504,24 @@ impl CodeGen {
                 );
             }
             Gfp { lhs, src, sid, fld } => {
-                // FIXME: THE DEREF IS JUST GETTING THE OFFSET
                 let offset = self.get_field_offset(sid, fld);
-                self.emit(Instruction::Comment(format(format_args!(
-                    "offset: {offset:?}"
-                ))));
+                let ptr = self.read_to_register(src, TMPR1);
 
-                let ptr = self.get_loc(src);
+                self.emit(Instruction::Comment(format(format_args!("ptr: {:?}", ptr))));
 
-                // // addi lhs, ptr, offset (sets lhs to point at the correct mem loc for field)
-                // self.emit(Instruction::Comment(format(format_args!("ptr: {:?}", ptr))));
-
-                // FIXME: This is just adding to what's currently located at p
-                // For testing purposes, had allocs init to 1; if offset is 8, after this cmd runs, returns 9
-                if let Reg(p) = ptr {
-                    self.emit(Instruction::Comment(format(format_args!("ptr: {:?}", ptr))));
-                    self.emit_to_loc(
-                        |dst| Instruction::ArithI {
-                            op: ArithOp::Add,
-                            dst,
-                            lhs: p,
-                            rhs: offset,
-                        },
-                        self.get_loc(lhs),
-                        TMPR3,
-                    );
-                }
+                // addi lhs, ptr, offset (sets lhs to point at the correct mem loc for field)
+                // FIXME: Do I really need this mov
+                self.emit(Instruction::mov(TMPR1, ptr));
+                self.emit_to_loc(
+                    |dst| Instruction::ArithI {
+                        op: ArithOp::Add,
+                        dst,
+                        lhs: TMPR1,
+                        rhs: offset,
+                    },
+                    self.get_loc(lhs),
+                    TMPR3,
+                );
             }
             Load { lhs, src } => match (self.get_loc(lhs), self.get_loc(src)) {
                 (Reg(dst), Reg(src)) => {
@@ -777,33 +771,41 @@ impl CodeGen {
                 lhs: num_elems,
                 rhs: 3,
             });
-            // a0 = num_elems + WORD_SIZE
+            // t0 = num_elems + WORD_SIZE
             self.emit(Instruction::ArithI {
                 op: ArithOp::Add,
-                dst: Physical(A0),
+                dst: TMPR0,
                 lhs: num_elems,
                 rhs: WORD_SIZE,
             });
         } else {
-            // 2. a0 = num_elems + WORD_SIZE
-            self.emit(Instruction::ArithI {
-                op: ArithOp::Add,
-                dst: Physical(A0),
-                lhs: Physical(Zero),
-                rhs: 2 * WORD_SIZE,
-            });
+            // t0 = 2 * WORD_SIZE
+            self.emit(Instruction::Li {
+                dst: TMPR0,
+                imm: 2 * WORD_SIZE as i64,
+            })
         }
 
         // 2. lhs = alloc(num_elems + WORD_SIZE)
-        self.emit_call(
-            Some(lhs),
-            Instruction::call(id(ALLOC_FN)),
-            self.param_registers.iter().map(|&r| Reg(r)).collect(),
-        );
+        self.emit(Instruction::mov(Physical(A0), TMPR0));
+
+        // Emit the call
+        self.emit(Instruction::Jal {
+            dst: Physical(Ra),
+            target: JumpTarget::Global(id(ALLOC_FN)),
+        });
+        // self.emit_call(
+        //     Some(lhs),
+        //     Instruction::call(id(ALLOC_FN)),
+        //     self.param_registers.iter().map(|&r| Reg(r)).collect(),
+        // );
+
+        // Save retval
+        let lhs_loc = self.read_to_register(lhs, TMPR0);
+        self.emit(Instruction::mov(lhs_loc, Physical(A0)));
 
         // 3. store header -> lhs
         let header = self.compute_obj_hdr(num_elems.is_some(), *typ);
-        let lhs_loc = self.get_loc(lhs);
 
         self.emit(Instruction::Comment(format(format_args!("Get header"))));
         if let Some(num_elems) = num_elems {
@@ -822,26 +824,24 @@ impl CodeGen {
             imm: header,
         });
 
-        if let Reg(loc) = lhs_loc {
-            self.emit(Instruction::Comment(format(format_args!(
-                "store header -> lhs"
-            ))));
-            self.emit(Instruction::Sd {
-                dst: Mem(loc, 0),
-                src: TMPR0,
-            });
+        self.emit(Instruction::Comment(format(format_args!(
+            "store header -> lhs"
+        ))));
+        self.emit(Instruction::Sd {
+            dst: Mem(lhs_loc, 0),
+            src: TMPR0,
+        });
 
-            // 4. make lhs point to the start of the first element's data.
-            self.emit(Instruction::Comment(format(format_args!(
-                "Point to start of first elem"
-            ))));
-            self.emit(Instruction::ArithI {
-                op: ArithOp::Add,
-                dst: loc,
-                lhs: loc,
-                rhs: 8,
-            });
-        }
+        // 4. make lhs point to the start of the first element's data.
+        self.emit(Instruction::Comment(format(format_args!(
+            "Point to start of first elem"
+        ))));
+        self.emit(Instruction::ArithI {
+            op: ArithOp::Add,
+            dst: lhs_loc,
+            lhs: lhs_loc,
+            rhs: 8,
+        });
 
         // After the execution of this instruction, the memory should look like:
         //
