@@ -64,9 +64,10 @@ main_entry:
     addi t4, t4, 0
     sd t4, -32(fp)
     # $store _inner2 _const_7
-    ld t4, -24(fp)
-    addi t4, t4, 0
-    sd t4, -32(fp)
+    # dst: "_inner2" op: "_const_7"
+    ld t4, -32(fp)
+    ld t5, -24(fp)
+    sd t5, 0(t4)
     # _inner2 = $gfp x foo::f1
     # offset: 0
     # ptr: Reg(Virtual(4))

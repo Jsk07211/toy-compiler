@@ -529,51 +529,55 @@ impl CodeGen {
                     );
                 }
             }
-            Load { lhs, src } => {
-                // # _tmp3 = $load _inner2
-                // expected:
-                // ld t5, 0(t4)
-                // sd t5, -48(fp)
-                // got:
-                // addi t4, t4, 0
-                // sd t4, -48(fp)
-
-                match (self.get_loc(lhs), self.get_loc(src)) {
-                    (Reg(dst), Reg(src)) => {
-                        self.emit(Instruction::Ld {
-                            dst,
-                            src: Mem(src, 0),
-                        });
-                    }
-                    (MemoryL(dst), MemoryL(src)) => {
-                        self.emit(Instruction::Ld { dst: TMPR3, src });
-                        self.emit(Instruction::Sd { dst, src: TMPR3 });
-                    }
-                    (MemoryL(dst), Reg(src)) => {
-                        self.emit(Instruction::Ld {
-                            dst: TMPR3,
-                            src: Mem(src, 0),
-                        });
-                        self.emit(Instruction::Sd { dst, src: TMPR3 });
-                    }
-                    (Reg(dst), MemoryL(src)) => {
-                        self.emit(Instruction::Ld { dst: TMPR3, src });
-                        self.emit(Instruction::Sd {
-                            dst: Mem(dst, 0),
-                            src: TMPR3,
-                        });
-                    }
+            Load { lhs, src } => match (self.get_loc(lhs), self.get_loc(src)) {
+                (Reg(dst), Reg(src)) => {
+                    self.emit(Instruction::Ld {
+                        dst,
+                        src: Mem(src, 0),
+                    });
                 }
-            }
-            Store { dst, op } => {
-                self.emit_copy(self.get_loc(dst), self.get_loc(op));
-                // match (self.get_loc(dst), self.get_loc(op)) {
-                //     (MemoryL(memory), MemoryL(memory)) => todo!(),
-                //     (MemoryL(memory), Reg(_)) => todo!(),
-                //     (Reg(_), MemoryL(memory)) => todo!(),
-                //     (Reg(_), Reg(_)) => todo!(),
-                // }
-            }
+                (MemoryL(dst), MemoryL(src)) => {
+                    self.emit(Instruction::Ld { dst: TMPR3, src });
+                    self.emit(Instruction::Sd { dst, src: TMPR3 });
+                }
+                (MemoryL(dst), Reg(src)) => {
+                    self.emit(Instruction::Ld {
+                        dst: TMPR3,
+                        src: Mem(src, 0),
+                    });
+                    self.emit(Instruction::Sd { dst, src: TMPR3 });
+                }
+                (Reg(dst), MemoryL(src)) => {
+                    self.emit(Instruction::Ld { dst: TMPR3, src });
+                    self.emit(Instruction::Sd {
+                        dst: Mem(dst, 0),
+                        src: TMPR3,
+                    });
+                }
+            },
+            Store { dst, op } => match (self.get_loc(dst), self.get_loc(op)) {
+                (Reg(dst), Reg(src)) => {
+                    self.emit(Instruction::Sd {
+                        dst: Mem(dst, 0),
+                        src,
+                    });
+                }
+                (MemoryL(dst), MemoryL(src)) => {
+                    self.emit(Instruction::Ld { dst: TMPR3, src });
+                    self.emit(Instruction::Sd { dst, src: TMPR3 });
+                }
+                (MemoryL(dst), Reg(src)) => {
+                    self.emit(Instruction::Sd { dst, src });
+                    self.emit(Instruction::Sd { dst, src: TMPR3 });
+                }
+                (Reg(dst), MemoryL(src)) => {
+                    self.emit(Instruction::Ld { dst: TMPR3, src });
+                    self.emit(Instruction::Sd {
+                        dst: Mem(dst, 0),
+                        src: TMPR3,
+                    });
+                }
+            },
         }
     }
 
