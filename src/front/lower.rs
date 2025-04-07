@@ -333,7 +333,7 @@ fn lower_stmt(low: &mut Lower, stmt: &Stmt, loop_info: Option<(lir::Id, lir::Id)
                     low.release(&[dst, idx]);
 
                     low.emit_inst(Inst::Store { dst: elp, op });
-                    low.release(&[elp]);
+                    low.release(&[elp, op]);
 
                     elp
                 }
@@ -370,7 +370,7 @@ fn lower_stmt(low: &mut Lower, stmt: &Stmt, loop_info: Option<(lir::Id, lir::Id)
                     low.release(&[dst, sid, fld]);
 
                     low.emit_inst(Inst::Store { dst: elp, op });
-                    low.release(&[elp]);
+                    low.release(&[elp, op]);
 
                     elp
                 }
@@ -378,13 +378,14 @@ fn lower_stmt(low: &mut Lower, stmt: &Stmt, loop_info: Option<(lir::Id, lir::Id)
         }
         Stmt::Call(func) => {
             let callee = lower_exp(low, &func.callee);
-            let args = func.args.iter().map(|arg| lower_exp(low, arg)).collect();
+            let args: Vec<_> = func.args.iter().map(|arg| lower_exp(low, arg)).collect();
 
             low.emit_inst(Inst::Call {
                 lhs: None,
                 callee,
-                args,
+                args: args.clone(),
             });
+            low.release(&args);
 
             callee
         }
@@ -673,7 +674,7 @@ fn lower_exp(low: &mut Lower, e: &Exp) -> lir::Id {
         }
         ast::ExpI::Call(func) => {
             let callee = lower_exp(low, &func.callee);
-            let args = func.args.iter().map(|arg| lower_exp(low, arg)).collect();
+            let args: Vec<_> = func.args.iter().map(|arg| lower_exp(low, arg)).collect();
 
             // Contains return value of function call
             let mut rettyp = low.type_of(&callee);
@@ -691,8 +692,9 @@ fn lower_exp(low: &mut Lower, e: &Exp) -> lir::Id {
             low.emit_inst(Inst::Call {
                 lhs: Some(lhs),
                 callee,
-                args,
+                args: args.clone(),
             });
+            low.release(&args);
 
             lhs
         }
