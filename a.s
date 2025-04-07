@@ -21,16 +21,22 @@ main:
     addi sp, sp, -64
     jal zero, main_entry
 main_entry:
+    # Local "_const_3" : Virtual(0)
     addi t4, zero, 0
     sd t4, -24(fp)
+    # Local "_const_5" : Virtual(1)
     addi t4, zero, 0
     sd t4, -32(fp)
+    # Local "_inner2" : Virtual(2)
     addi t4, zero, 0
     sd t4, -40(fp)
+    # Local "_tmp1" : Virtual(3)
     addi t4, zero, 0
     sd t4, -48(fp)
+    # Local "_tmp3" : Virtual(4)
     addi t4, zero, 0
     sd t4, -56(fp)
+    # Local "x" : Virtual(5)
     addi t4, zero, 0
     sd t4, -64(fp)
     # _const_3 = $const 3
@@ -46,17 +52,17 @@ main_entry:
     ld t4, -32(fp)
     bge t4, t0, .invalid_array_length
     ld t4, -32(fp)
-    slli t4, t4, 3
-    sd t4, -32(fp)
-    ld t4, -32(fp)
-    addi t0, t4, 8
+    slli t0, t4, 3
+    addi t0, t0, 8
     addi a0, t0, 0
     jal ra, _cflat_alloc
     addi t4, a0, 0
     sd t4, -48(fp)
+    # header: 2
     ld t4, -32(fp)
-    or t3, t4, t3
-    li t0, 2
+    slli t0, t4, 3
+    li t1, 2
+    add t0, t0, t1
     ld t4, -48(fp)
     sd t0, 0(t4)
     ld t4, -48(fp)
@@ -67,17 +73,19 @@ main_entry:
     addi t4, t4, 0
     sd t4, -64(fp)
     # _inner2 = $gep x _const_3 [true]
+    # arr ptr: Virtual(5)
     ld t4, -64(fp)
     ld t0, -8(t4)
     srli t0, t0, 3
-    blt t3, zero, .out_of_bounds
-    bge t3, t0, .out_of_bounds
+    # ptr==Virtual(5)
     ld t4, -24(fp)
-    slli t4, t4, 3
-    sd t4, -24(fp)
-    ld t4, -64(fp)
+    blt t4, zero, .out_of_bounds
     ld t5, -24(fp)
-    add t4, t4, t5
+    ble t0, t5, .out_of_bounds
+    ld t4, -24(fp)
+    slli t0, t4, 3
+    ld t4, -64(fp)
+    add t4, t4, t0
     sd t4, -40(fp)
     # _tmp3 = $load _inner2
     ld t4, -40(fp)

@@ -22,7 +22,7 @@ use super::*;
 use crate::{middle::lir, types::TypeI};
 
 use lir::{id, Id};
-use std::mem;
+use std::{fmt::format, mem};
 
 use PhysicalRegister::*;
 
@@ -211,10 +211,10 @@ impl CodeGen {
                 self.fresh_reg()
             };
 
-            // prologue.push(Instruction::Comment(format(format_args!(
-            //     "Local {:?} : {:?}",
-            //     local, dst
-            // ))));
+            prologue.push(Instruction::Comment(format(format_args!(
+                "Local {:?} : {:?}",
+                local, dst
+            ))));
             prologue.push(Instruction::mov(dst, Physical(Zero)));
 
             self.locals.insert(local, Reg(dst));
@@ -459,6 +459,35 @@ impl CodeGen {
                 let offset = self.read_to_register(idx, TMPR0);
                 let ptr = self.read_to_register(src, TMPR3);
 
+                //       -- expected --
+                //       ld t4, -24(fp)
+                //       ld t5, -24(fp)
+                // !     ble t0, t5, .out_of_bounds
+                // !     addi t0, zero, 0
+                // !     ld t4, -24(fp)
+                // !     blt t4, zero, .out_of_bounds
+                // !     ld t4, -24(fp)
+                // !     slli t0, t4, 3
+                // !     ld t4, -64(fp)
+                // !     addi t1, t4, 0
+                // !     add t0, t1, t0
+                // !     addi t4, t0, 0
+
+                //       --  actual  --
+                // !     # ptr==Virtual(5)
+                // !     blt t3, zero, .out_of_bounds
+                // !     bge t3, t0, .out_of_bounds
+                //       ld t4, -24(fp)
+                // !     slli t4, t4, 3
+                // !     sd t4, -24(fp)
+                // !     ld t4, -64(fp)
+                //       ld t5, -24(fp)
+                // !     add t4, t4, t5
+
+                self.emit(Instruction::Comment(format(format_args!(
+                    "arr ptr: {ptr:?}"
+                ))));
+
                 if *checked {
                     if let MemoryL(Mem(hdr, _)) = self.get_pointee(MemoryL(Mem(ptr, -WORD_SIZE))) {
                         // srli hdr, hdr, 3
@@ -469,27 +498,29 @@ impl CodeGen {
                             rhs: 3,
                         });
 
+                        self.emit(Instruction::Comment(format(format_args!("ptr=={ptr:?}"))));
+
                         // if (offset < 0), j .oob
                         self.emit(Instruction::Branch {
                             cond: Condition::Less,
-                            lhs: TMPR3,
+                            lhs: offset,
                             rhs: Physical(Zero),
                             target: JumpTarget::Global(id(".out_of_bounds")),
                         });
                         // if (offset >= hdr), j .oob
                         self.emit(Instruction::Branch {
-                            cond: Condition::GreaterEq,
-                            lhs: TMPR3,
-                            rhs: hdr,
+                            cond: Condition::LessEq,
+                            lhs: hdr,
+                            rhs: offset,
                             target: JumpTarget::Global(id(".out_of_bounds")),
                         });
                     }
                 }
 
-                // slli offset, offset, 3
+                // slli tmp0, offset, 3
                 self.emit(Instruction::ArithI {
                     op: ArithOp::Sll,
-                    dst: offset,
+                    dst: TMPR0,
                     lhs: offset,
                     rhs: 3,
                 });
@@ -500,7 +531,7 @@ impl CodeGen {
                         op: ArithOp::Add,
                         dst,
                         lhs: ptr,
-                        rhs: offset,
+                        rhs: TMPR0,
                     },
                     self.get_loc(lhs),
                     TMPR3,
@@ -778,11 +809,25 @@ impl CodeGen {
                 rhs: TMPR0,
                 target: JumpTarget::Global(id(".invalid_array_length")),
             });
+
+            // -- expected --
+            // ld t4, -32(fp)
+            // slli t0, t4, 3
+            // addi t0, t0, 8
+            // addi a0, t0, 0
+
+            // --  actual  --
+            // ld t4, -32(fp)
+            // slli t4, t4, 3
+            // sd t4, -32(fp)
+            // ld t4, -32(fp)
+            // addi t0, t4, 8
+            // addi a0, t0, 0
+
             // 2. tmp3 = num_elems * WORD_SIZE
-            // FIXME: Should I hsave this to a temp reg???
             self.emit(Instruction::ArithI {
                 op: ArithOp::Sll,
-                dst: num_elems,
+                dst: TMPR0,
                 lhs: num_elems,
                 rhs: 3,
             });
@@ -790,7 +835,7 @@ impl CodeGen {
             self.emit(Instruction::ArithI {
                 op: ArithOp::Add,
                 dst: TMPR0,
-                lhs: num_elems,
+                lhs: TMPR0,
                 rhs: WORD_SIZE,
             });
         } else {
@@ -846,21 +891,24 @@ impl CodeGen {
         // 3. store header -> lhs
         let header = self.compute_obj_hdr(num_elems.is_some(), *typ);
 
-        // self.emit(Instruction::Comment(format(format_args!("Get header"))));
+        self.emit(Instruction::Comment(format(format_args!(
+            "header: {header:?}"
+        ))));
         if let Some(num_elems) = num_elems {
-            // FIXME: WE DID NUM_ELEMS << 3, so it should be okay?
-            // FIXME: Not sure if the value will get clobbered during function call
-            self.emit(Instruction::Arith {
-                op: ArithOp::Or,
-                dst: TMPR3,
+            self.emit(Instruction::ArithI {
+                op: ArithOp::Sll,
+                dst: TMPR0,
                 lhs: num_elems,
-                rhs: TMPR3,
+                rhs: 3,
             });
         }
 
-        self.emit(Instruction::Li {
+        self.emit_const(Reg(TMPR1), header);
+        self.emit(Instruction::Arith {
+            op: ArithOp::Add,
             dst: TMPR0,
-            imm: header,
+            lhs: TMPR0,
+            rhs: TMPR1,
         });
 
         // self.emit(Instruction::Comment(format(format_args!(
