@@ -459,31 +459,6 @@ impl CodeGen {
                 let offset = self.read_to_register(idx, TMPR0);
                 let ptr = self.read_to_register(src, TMPR3);
 
-                //       -- expected --
-                //       ld t4, -24(fp)
-                //       ld t5, -24(fp)
-                // !     ble t0, t5, .out_of_bounds
-                // !     addi t0, zero, 0
-                // !     ld t4, -24(fp)
-                // !     blt t4, zero, .out_of_bounds
-                // !     ld t4, -24(fp)
-                // !     slli t0, t4, 3
-                // !     ld t4, -64(fp)
-                // !     addi t1, t4, 0
-                // !     add t0, t1, t0
-                // !     addi t4, t0, 0
-
-                //       --  actual  --
-                // !     # ptr==Virtual(5)
-                // !     blt t3, zero, .out_of_bounds
-                // !     bge t3, t0, .out_of_bounds
-                //       ld t4, -24(fp)
-                // !     slli t4, t4, 3
-                // !     sd t4, -24(fp)
-                // !     ld t4, -64(fp)
-                //       ld t5, -24(fp)
-                // !     add t4, t4, t5
-
                 self.emit(Instruction::Comment(format(format_args!(
                     "arr ptr: {ptr:?}"
                 ))));
@@ -553,32 +528,38 @@ impl CodeGen {
                     TMPR3,
                 );
             }
-            Load { lhs, src } => match (self.get_loc(lhs), self.get_loc(src)) {
-                (Reg(dst), Reg(src)) => {
-                    self.emit(Instruction::Ld {
-                        dst,
-                        src: Mem(src, 0),
-                    });
+            Load { lhs, src } => {
+                self.emit(Instruction::Comment(format(format_args!(
+                    "{lhs:?}, src: {src:?}"
+                ))));
+
+                match (self.get_loc(lhs), self.get_loc(src)) {
+                    (Reg(dst), Reg(src)) => {
+                        self.emit(Instruction::Ld {
+                            dst,
+                            src: Mem(src, 0),
+                        });
+                    }
+                    (MemoryL(dst), MemoryL(src)) => {
+                        self.emit(Instruction::Ld { dst: TMPR3, src });
+                        self.emit(Instruction::Sd { dst, src: TMPR3 });
+                    }
+                    (MemoryL(dst), Reg(src)) => {
+                        self.emit(Instruction::Ld {
+                            dst: TMPR3,
+                            src: Mem(src, 0),
+                        });
+                        self.emit(Instruction::Sd { dst, src: TMPR3 });
+                    }
+                    (Reg(dst), MemoryL(src)) => {
+                        self.emit(Instruction::Ld { dst: TMPR3, src });
+                        self.emit(Instruction::Sd {
+                            dst: Mem(dst, 0),
+                            src: TMPR3,
+                        });
+                    }
                 }
-                (MemoryL(dst), MemoryL(src)) => {
-                    self.emit(Instruction::Ld { dst: TMPR3, src });
-                    self.emit(Instruction::Sd { dst, src: TMPR3 });
-                }
-                (MemoryL(dst), Reg(src)) => {
-                    self.emit(Instruction::Ld {
-                        dst: TMPR3,
-                        src: Mem(src, 0),
-                    });
-                    self.emit(Instruction::Sd { dst, src: TMPR3 });
-                }
-                (Reg(dst), MemoryL(src)) => {
-                    self.emit(Instruction::Ld { dst: TMPR3, src });
-                    self.emit(Instruction::Sd {
-                        dst: Mem(dst, 0),
-                        src: TMPR3,
-                    });
-                }
-            },
+            }
             Store { dst, op } => match (self.get_loc(dst), self.get_loc(op)) {
                 (Reg(dst), Reg(src)) => {
                     self.emit(Instruction::Sd {
