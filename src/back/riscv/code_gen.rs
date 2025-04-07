@@ -22,7 +22,7 @@ use super::*;
 use crate::{middle::lir, types::TypeI};
 
 use lir::{id, Id};
-use std::{fmt::format, i32, mem};
+use std::mem;
 
 use PhysicalRegister::*;
 
@@ -283,7 +283,10 @@ impl CodeGen {
         self.emit(Instruction::Comment(insn.to_string()));
 
         match insn {
-            AllocArray { lhs, amt, typ } => {}
+            AllocArray { lhs, amt, typ } => {
+                let num_elems = self.read_to_register(amt, TMPR0);
+                self.emit_alloc(lhs, Some(num_elems), typ);
+            }
             AllocSingle { lhs, typ } => {
                 self.emit_alloc(lhs, None, typ);
             }
@@ -507,16 +510,12 @@ impl CodeGen {
                 let offset = self.get_field_offset(sid, fld);
                 let ptr = self.read_to_register(src, TMPR1);
 
-                // self.emit(Instruction::Comment(format(format_args!("ptr: {:?}", ptr))));
-
                 // addi lhs, ptr, offset (sets lhs to point at the correct mem loc for field)
-                // FIXME: Do I really need this mov
-                self.emit(Instruction::mov(TMPR1, ptr));
                 self.emit_to_loc(
                     |dst| Instruction::ArithI {
                         op: ArithOp::Add,
                         dst,
-                        lhs: TMPR1,
+                        lhs: ptr,
                         rhs: offset,
                     },
                     self.get_loc(lhs),
@@ -761,27 +760,23 @@ impl CodeGen {
 
             // if (num_elems < 0), j .oob
             self.emit(Instruction::Branch {
-                cond: Condition::Less,
+                cond: Condition::LessEq,
                 lhs: num_elems,
                 rhs: Physical(Zero),
-                target: JumpTarget::Global(id(".out_of_bounds")),
+                target: JumpTarget::Global(id(".invalid_array_length")),
             });
 
-            // Max is 2^61 - 1, but RISCV imm is 12 bits
-            // tmp3 = num_elems - MAX_ELEM
-            self.emit(Instruction::ArithI {
-                op: ArithOp::Sub,
-                dst: TMPR3,
-                lhs: num_elems,
-                rhs: 1 << 11,
+            self.emit(Instruction::Li {
+                dst: TMPR0,
+                imm: 2_i64.pow(61),
             });
 
             // if (tmp3 <= 0), j .oob
             self.emit(Instruction::Branch {
-                cond: Condition::LessEq,
-                lhs: TMPR3,
-                rhs: Physical(Zero),
-                target: JumpTarget::Global(id(".out_of_bounds")),
+                cond: Condition::GreaterEq,
+                lhs: num_elems,
+                rhs: TMPR0,
+                target: JumpTarget::Global(id(".invalid_array_length")),
             });
             // 2. tmp3 = num_elems * WORD_SIZE
             // FIXME: Should I hsave this to a temp reg???
