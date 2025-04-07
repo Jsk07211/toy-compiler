@@ -31,8 +31,8 @@ main_entry:
     sd t4, -48(fp)
     addi t4, zero, 0
     sd t4, -56(fp)
-    # _const_1 = $const 1
-    li t4, 1
+    # _const_7 = $const 7
+    li t4, 7
     sd t4, -24(fp)
     # _tmp1 = $alloc_single foo
     li t0, 16
@@ -40,7 +40,7 @@ main_entry:
     jal ra, _cflat_alloc
     addi t4, a0, 0
     sd t4, -40(fp)
-    li t0, 12
+    li t0, 520
     ld t4, -40(fp)
     sd t0, 0(t4)
     ld t4, -40(fp)
@@ -50,20 +50,25 @@ main_entry:
     ld t4, -40(fp)
     addi t4, t4, 0
     sd t4, -56(fp)
-    # _inner2 = $gfp x foo::c
+    # _inner2 = $gfp x foo::f1
     ld t4, -56(fp)
     addi t1, t4, 0
-    addi t4, t1, 16
+    addi t4, t1, 0
+    sd t4, -32(fp)
+    # $store _inner2 _const_7
+    ld t4, -32(fp)
+    ld t5, -24(fp)
+    sd t5, 0(t4)
+    # _inner2 = $gfp x foo::f1
+    ld t4, -56(fp)
+    addi t1, t4, 0
+    addi t4, t1, 0
     sd t4, -32(fp)
     # _tmp3 = $load _inner2
     ld t4, -32(fp)
     ld t5, 0(t4)
     sd t5, -48(fp)
-    # $call print_num(_tmp3)
     ld t4, -48(fp)
-    addi a0, t4, 0
-    jal ra, print_num
-    ld t4, -24(fp)
     addi a0, t4, 0
     jal zero, main_epilogue
 

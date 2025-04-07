@@ -21,7 +21,7 @@ main:
     addi sp, sp, -64
     jal zero, main_entry
 main_entry:
-    # Local "_const_1" : Virtual(0)
+    # Local "_const_7" : Virtual(0)
     addi t4, zero, 0
     sd t4, -24(fp)
     # Local "_inner2" : Virtual(1)
@@ -36,8 +36,8 @@ main_entry:
     # Local "x" : Virtual(4)
     addi t4, zero, 0
     sd t4, -56(fp)
-    # _const_1 = $const 1
-    li t4, 1
+    # _const_7 = $const 7
+    li t4, 7
     sd t4, -24(fp)
     # _tmp1 = $alloc_single foo
     addi a0, zero, 16
@@ -45,7 +45,7 @@ main_entry:
     addi t4, a0, 0
     sd t4, -40(fp)
     # Get header
-    li t0, 12
+    li t0, 520
     # store header -> lhs
     ld t4, -40(fp)
     sd t0, 0(t4)
@@ -53,28 +53,31 @@ main_entry:
     ld t4, -40(fp)
     addi t4, t4, 8
     sd t4, -40(fp)
-    addi t4, zero, 0
-    sd t4, -40(fp)
     # x = $copy _tmp1
     ld t4, -40(fp)
     addi t4, t4, 0
     sd t4, -56(fp)
-    # _inner2 = $gfp x foo::c
-    # offset: 16
+    # _inner2 = $gfp x foo::f1
+    # offset: 0
     # ptr: Reg(Virtual(4))
     ld t4, -56(fp)
-    addi t4, t4, 16
+    addi t4, t4, 0
+    sd t4, -32(fp)
+    # $store _inner2 _const_7
+    ld t4, -24(fp)
+    addi t4, t4, 0
+    sd t4, -32(fp)
+    # _inner2 = $gfp x foo::f1
+    # offset: 0
+    # ptr: Reg(Virtual(4))
+    ld t4, -56(fp)
+    addi t4, t4, 0
     sd t4, -32(fp)
     # _tmp3 = $load _inner2
     ld t4, -32(fp)
-    addi t4, t4, 0
-    sd t4, -48(fp)
-    # $call print_num(_tmp3)
-    # "print_num"
+    ld t5, 0(t4)
+    sd t5, -48(fp)
     ld t4, -48(fp)
-    addi a0, t4, 0
-    jal ra, print_num
-    ld t4, -24(fp)
     addi a0, t4, 0
     jal zero, main_epilogue
 
