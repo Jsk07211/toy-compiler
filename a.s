@@ -18,7 +18,7 @@ main:
     sd fp, -16(sp)
     sd ra, -8(sp)
     addi fp, sp, 0
-    addi sp, sp, -80
+    addi sp, sp, -64
     jal zero, main_entry
 main_entry:
     # Local "_const_1" : Virtual(0)
@@ -33,15 +33,9 @@ main_entry:
     # Local "_tmp3" : Virtual(3)
     addi t4, zero, 0
     sd t4, -48(fp)
-    # Local "_tmp4" : Virtual(4)
+    # Local "x" : Virtual(4)
     addi t4, zero, 0
     sd t4, -56(fp)
-    # Local "_tmp5" : Virtual(5)
-    addi t4, zero, 0
-    sd t4, -64(fp)
-    # Local "x" : Virtual(6)
-    addi t4, zero, 0
-    sd t4, -72(fp)
     # _const_1 = $const 1
     li t4, 1
     sd t4, -24(fp)
@@ -51,7 +45,7 @@ main_entry:
     addi t4, a0, 0
     sd t4, -40(fp)
     # Get header
-    li t0, 8
+    li t0, 12
     # store header -> lhs
     ld t4, -40(fp)
     sd t0, 0(t4)
@@ -64,11 +58,11 @@ main_entry:
     # x = $copy _tmp1
     ld t4, -40(fp)
     addi t4, t4, 0
-    sd t4, -72(fp)
+    sd t4, -56(fp)
     # _inner2 = $gfp x foo::c
     # offset: 16
-    # ptr: Reg(Virtual(6))
-    ld t4, -72(fp)
+    # ptr: Reg(Virtual(4))
+    ld t4, -56(fp)
     addi t4, t4, 16
     sd t4, -32(fp)
     # _tmp3 = $load _inner2
@@ -80,48 +74,13 @@ main_entry:
     ld t4, -48(fp)
     addi a0, t4, 0
     jal ra, print_num
-    # _inner2 = $gfp x foo::b
-    # offset: 8
-    # ptr: Reg(Virtual(6))
-    ld t4, -72(fp)
-    addi t4, t4, 8
-    sd t4, -32(fp)
-    # $store _inner2 _const_1
     ld t4, -24(fp)
-    addi t4, t4, 0
-    sd t4, -32(fp)
-    # _inner2 = $gfp x foo::b
-    # offset: 8
-    # ptr: Reg(Virtual(6))
-    ld t4, -72(fp)
-    addi t4, t4, 8
-    sd t4, -32(fp)
-    # _tmp4 = $load _inner2
-    ld t4, -32(fp)
-    addi t4, t4, 0
-    sd t4, -56(fp)
-    # $call print_num(_tmp4)
-    # "print_num"
-    ld t4, -56(fp)
-    addi a0, t4, 0
-    jal ra, print_num
-    # _inner2 = $gfp x foo::b
-    # offset: 8
-    # ptr: Reg(Virtual(6))
-    ld t4, -72(fp)
-    addi t4, t4, 8
-    sd t4, -32(fp)
-    # _tmp5 = $load _inner2
-    ld t4, -32(fp)
-    addi t4, t4, 0
-    sd t4, -64(fp)
-    ld t4, -64(fp)
     addi a0, t4, 0
     jal zero, main_epilogue
 
 main_epilogue:
 
-    addi sp, sp, 80
+    addi sp, sp, 64
     ld ra, -8(sp)
     ld fp, -16(sp)
     jr ra

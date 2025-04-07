@@ -24,7 +24,5 @@ fn main() -> int {
     let x: &foo;
     x = new foo;
     print_num(x.c);
-    x.b = 1;
-    print_num(x.b);
-    return x.b;
+    return 1;
 }

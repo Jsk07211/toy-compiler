@@ -513,6 +513,8 @@ impl CodeGen {
                 // // addi lhs, ptr, offset (sets lhs to point at the correct mem loc for field)
                 // self.emit(Instruction::Comment(format(format_args!("ptr: {:?}", ptr))));
 
+                // FIXME: This is just adding to what's currently located at p
+                // For testing purposes, had allocs init to 1; if offset is 8, after this cmd runs, returns 9
                 if let Reg(p) = ptr {
                     self.emit(Instruction::Comment(format(format_args!("ptr: {:?}", ptr))));
                     self.emit_to_loc(
@@ -633,8 +635,6 @@ impl CodeGen {
                 // Eg. 0 to -8: Fp, -8 to -16: Sp, -16 to -24: _const_1
                 // self.locals acts as a stack that keeps track of position
                 // let offset = pos_in_local + 16
-                // FIXME: Does the odd/even offset matter? Because I round up to nearest 16, but then
-                // how I index changes?
                 let mut offset = 2 * WORD_SIZE;
 
                 for (_, loc) in self.locals.iter() {
@@ -799,6 +799,7 @@ impl CodeGen {
                 rhs: 8,
             });
             self.emit(Instruction::mov(loc, Physical(Zero)));
+            // self.emit(Instruction::ArithI { op: ArithOp::Add, dst: loc, lhs: Physical(Zero), rhs: 1 });
         }
 
         // After the execution of this instruction, the memory should look like:
@@ -969,7 +970,7 @@ impl CodeGen {
             // }
 
             for (i, field) in fields.values().enumerate() {
-                hdr.set_bit(i, field.1);
+                hdr.set_bit(i + 7, field.1);
             }
         }
 

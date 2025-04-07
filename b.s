@@ -21,35 +21,26 @@ main:
     addi sp, sp, -64
     jal zero, main_entry
 main_entry:
-    # Local "_const_1" : Virtual(0)
     addi t4, zero, 0
     sd t4, -24(fp)
-    # Local "_inner2" : Virtual(1)
     addi t4, zero, 0
     sd t4, -32(fp)
-    # Local "_tmp1" : Virtual(2)
     addi t4, zero, 0
     sd t4, -40(fp)
-    # Local "_tmp3" : Virtual(3)
     addi t4, zero, 0
     sd t4, -48(fp)
-    # Local "x" : Virtual(4)
     addi t4, zero, 0
     sd t4, -56(fp)
     # _const_1 = $const 1
     li t4, 1
     sd t4, -24(fp)
-    # $call print_num(_const_1)
-    ld t4, -24(fp)
-    addi a0, t4, 0
-    jal ra, print_num
     # _tmp1 = $alloc_single foo
     li t0, 16
     addi a0, t0, 0
     jal ra, _cflat_alloc
     addi t4, a0, 0
     sd t4, -40(fp)
-    li t0, 8
+    li t0, 12
     ld t4, -40(fp)
     sd t0, 0(t4)
     ld t4, -40(fp)
@@ -59,10 +50,10 @@ main_entry:
     ld t4, -40(fp)
     addi t4, t4, 0
     sd t4, -56(fp)
-    # _inner2 = $gfp x foo::a
+    # _inner2 = $gfp x foo::c
     ld t4, -56(fp)
     addi t1, t4, 0
-    addi t4, t1, 0
+    addi t4, t1, 16
     sd t4, -32(fp)
     # _tmp3 = $load _inner2
     ld t4, -32(fp)
@@ -72,38 +63,7 @@ main_entry:
     ld t4, -48(fp)
     addi a0, t4, 0
     jal ra, print_num
-    # _inner2 = $gfp x foo::b
-    ld t4, -56(fp)
-    addi t1, t4, 0
-    addi t4, t1, 8
-    sd t4, -32(fp)
-    # $store _inner2 _const_1
-    ld t4, -32(fp)
-    ld t5, -24(fp)
-    sd t5, 0(t4)
-    # _inner2 = $gfp x foo::b
-    ld t4, -56(fp)
-    addi t1, t4, 0
-    addi t4, t1, 8
-    sd t4, -32(fp)
-    # _tmp3 = $load _inner2
-    ld t4, -32(fp)
-    ld t5, 0(t4)
-    sd t5, -48(fp)
-    # $call print_num(_tmp3)
-    ld t4, -48(fp)
-    addi a0, t4, 0
-    jal ra, print_num
-    # _inner2 = $gfp x foo::b
-    ld t4, -56(fp)
-    addi t1, t4, 0
-    addi t4, t1, 8
-    sd t4, -32(fp)
-    # _tmp3 = $load _inner2
-    ld t4, -32(fp)
-    ld t5, 0(t4)
-    sd t5, -48(fp)
-    ld t4, -48(fp)
+    ld t4, -24(fp)
     addi a0, t4, 0
     jal zero, main_epilogue
 
