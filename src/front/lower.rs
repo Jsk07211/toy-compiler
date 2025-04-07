@@ -160,7 +160,6 @@ impl Lower {
 
     /// return the type of variable `x`.
     fn type_of(&self, x: &lir::Id) -> Type {
-
         for (id, typ) in self.prms.iter() {
             if id == x {
                 return *typ;
