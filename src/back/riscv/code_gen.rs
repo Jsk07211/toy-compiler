@@ -204,17 +204,17 @@ impl CodeGen {
         for (&local, _) in f.locals().iter() {
             // Just use zero register
             let dst = if *local == "_const_0" {
-                Physical(Zero)
+                // Physical(Zero)
                 // FIXME: Something weird happens for direct_call6 if I just make a fresh reg
-                // self.fresh_reg()
+                self.fresh_reg()
             } else {
                 self.fresh_reg()
             };
 
-            prologue.push(Instruction::Comment(format(format_args!(
-                "Local {:?} : {:?}",
-                local, dst
-            ))));
+            // prologue.push(Instruction::Comment(format(format_args!(
+            //     "Local {:?} : {:?}",
+            //     local, dst
+            // ))));
             prologue.push(Instruction::mov(dst, Physical(Zero)));
 
             self.locals.insert(local, Reg(dst));
@@ -283,7 +283,7 @@ impl CodeGen {
         self.emit(Instruction::Comment(insn.to_string()));
 
         match insn {
-            AllocArray { .. } => todo!(),
+            AllocArray { lhs, amt, typ } => {}
             AllocSingle { lhs, typ } => {
                 self.emit_alloc(lhs, None, typ);
             }
@@ -360,14 +360,14 @@ impl CodeGen {
                 let lhs = if let Some(id) = lhs { Some(id) } else { None };
 
                 let call_insn = if let Reg(src) = self.get_loc(callee) {
-                    self.emit(Instruction::Comment(format(format_args!("{src:?}"))));
+                    // self.emit(Instruction::Comment(format(format_args!("{src:?}"))));
 
                     Instruction::Jalr {
                         dst: Physical(Ra),
                         target: src,
                     }
                 } else {
-                    self.emit(Instruction::Comment(format(format_args!("{callee:?}"))));
+                    // self.emit(Instruction::Comment(format(format_args!("{callee:?}"))));
                     Instruction::call(*callee)
                 };
 
@@ -507,7 +507,7 @@ impl CodeGen {
                 let offset = self.get_field_offset(sid, fld);
                 let ptr = self.read_to_register(src, TMPR1);
 
-                self.emit(Instruction::Comment(format(format_args!("ptr: {:?}", ptr))));
+                // self.emit(Instruction::Comment(format(format_args!("ptr: {:?}", ptr))));
 
                 // addi lhs, ptr, offset (sets lhs to point at the correct mem loc for field)
                 // FIXME: Do I really need this mov
@@ -672,7 +672,11 @@ impl CodeGen {
                 // Eg. 0 to -8: Fp, -8 to -16: Sp, -16 to -24: _const_1
                 // self.locals acts as a stack that keeps track of position
                 // let offset = pos_in_local + 16
-                let mut offset = 2 * WORD_SIZE;
+
+                // FIXME: If I set _const_0 to Zero reg, mul 2, otherwise mul 3
+                // WHY IS THIS A THING
+                let mut offset = 3 * WORD_SIZE;
+                // let mut offset = 2 * WORD_SIZE;
 
                 for (_, loc) in self.locals.iter() {
                     if loc == arg {
@@ -703,24 +707,40 @@ impl CodeGen {
         self.emit(call_insn);
 
         // post-return sequence:
-        // 1. save the return value from a0 to lhs.
-        if let Some(loc) = return_loc {
+        let insns = if let Some(loc) = return_loc {
+            // 1. save the return value from a0 to lhs.
             self.emit_copy(loc, Reg(ARG_REGISTERS[0]));
-        }
-        // 2. restore parameter & caller-save registers, except the lhs
-        let insns: Vec<_> = self
-            .param_registers
-            .iter()
-            .enumerate()
-            .map(|(i, prm_reg)| {
+
+            // 2. restore parameter & caller-save registers, except the lhs
+            let mut insns = vec![];
+            for (i, prm_reg) in self.param_registers.iter().enumerate() {
+                if Reg(*prm_reg) == loc {
+                    continue;
+                }
+
                 let offset = WORD_SIZE * (i as i32 + overflow_args);
 
-                Instruction::Ld {
+                insns.push(Instruction::Ld {
                     dst: *prm_reg,
                     src: Mem(Physical(Sp), offset),
-                }
-            })
-            .collect();
+                });
+            }
+
+            insns
+        } else {
+            self.param_registers
+                .iter()
+                .enumerate()
+                .map(|(i, prm_reg)| {
+                    let offset = WORD_SIZE * (i as i32 + overflow_args);
+
+                    Instruction::Ld {
+                        dst: *prm_reg,
+                        src: Mem(Physical(Sp), offset),
+                    }
+                })
+                .collect()
+        };
 
         for insn in insns.into_iter() {
             self.emit(insn);
@@ -786,28 +806,52 @@ impl CodeGen {
             })
         }
 
-        // 2. lhs = alloc(num_elems + WORD_SIZE)
+        // Emit the call
+        let insns: Vec<_> = self
+            .param_registers
+            .iter()
+            .enumerate()
+            .map(|(i, r)| Instruction::Sd {
+                dst: Mem(Physical(Sp), i as i32 * WORD_SIZE),
+                src: *r,
+            })
+            .collect();
+        for insn in insns.into_iter() {
+            self.emit(insn);
+        }
+
         self.emit(Instruction::mov(Physical(A0), TMPR0));
 
-        // Emit the call
+        // FIXME: Why can't I use call for this? Why is the saving registers stuff so weird???
         self.emit(Instruction::Jal {
             dst: Physical(Ra),
             target: JumpTarget::Global(id(ALLOC_FN)),
         });
-        // self.emit_call(
-        //     Some(lhs),
-        //     Instruction::call(id(ALLOC_FN)),
-        //     self.param_registers.iter().map(|&r| Reg(r)).collect(),
-        // );
 
-        // Save retval
+        // 2. lhs = alloc(num_elems + WORD_SIZE)
         let lhs_loc = self.read_to_register(lhs, TMPR0);
+        // FIXME: ALSO ANOTHER REASON WHY I CANT USE EMIT_CALL
         self.emit(Instruction::mov(lhs_loc, Physical(A0)));
+
+        // Restore registers
+        let insns: Vec<_> = self
+            .param_registers
+            .iter()
+            .enumerate()
+            .map(|(i, r)| Instruction::Ld {
+                dst: *r,
+                src: Mem(Physical(Sp), i as i32 * WORD_SIZE),
+            })
+            .collect();
+
+        for insn in insns.into_iter() {
+            self.emit(insn);
+        }
 
         // 3. store header -> lhs
         let header = self.compute_obj_hdr(num_elems.is_some(), *typ);
 
-        self.emit(Instruction::Comment(format(format_args!("Get header"))));
+        // self.emit(Instruction::Comment(format(format_args!("Get header"))));
         if let Some(num_elems) = num_elems {
             // FIXME: WE DID NUM_ELEMS << 3, so it should be okay?
             // FIXME: Not sure if the value will get clobbered during function call
@@ -824,18 +868,18 @@ impl CodeGen {
             imm: header,
         });
 
-        self.emit(Instruction::Comment(format(format_args!(
-            "store header -> lhs"
-        ))));
+        // self.emit(Instruction::Comment(format(format_args!(
+        //     "store header -> lhs"
+        // ))));
         self.emit(Instruction::Sd {
             dst: Mem(lhs_loc, 0),
             src: TMPR0,
         });
 
         // 4. make lhs point to the start of the first element's data.
-        self.emit(Instruction::Comment(format(format_args!(
-            "Point to start of first elem"
-        ))));
+        // self.emit(Instruction::Comment(format(format_args!(
+        //     "Point to start of first elem"
+        // ))));
         self.emit(Instruction::ArithI {
             op: ArithOp::Add,
             dst: lhs_loc,
