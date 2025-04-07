@@ -160,19 +160,20 @@ impl Lower {
 
     /// return the type of variable `x`.
     fn type_of(&self, x: &lir::Id) -> Type {
+
+        for (id, typ) in self.prms.iter() {
+            if id == x {
+                return *typ;
+            }
+        }
+
         // If not local var, could be function ptr, so we look up in functions
         if let Some(&typ) = self.locals.get(x) {
             typ
         } else if let Some(&typ) = self.funptrs.get(x) {
             typ
-        } else if let Some(&typ) = self.externs.get(x) {
-            typ
         } else {
-            *self
-                .prms
-                .iter()
-                .find_map(|(id, typ)| if id == x { Some(typ) } else { None })
-                .unwrap()
+            *self.externs.get(x).unwrap()
         }
     }
 }
@@ -570,6 +571,7 @@ fn lower_exp(low: &mut Lower, e: &Exp) -> lir::Id {
                     while src_type.is_ptr() {
                         src_type = src_type.deref_ty().unwrap();
                     }
+
                     let sid = id(&src_type.struct_id().unwrap());
 
                     // Get field id and type
