@@ -27,17 +27,6 @@ let _const_0:int, _const_1:int, _inner1:&int, _inner5:&[[int]], _inner7:&[int], 
 entry:
   _const_0 = $const 0
   _const_1 = $const 1
-  $call print_num(i)
-  $call print_num(j)
-  _inner1 = $gfp rect shape::y
-  _tmp2 = $load _inner1
-  $call print_num(_tmp2)
-  _inner1 = $gfp rect shape::h
-  _tmp2 = $load _inner1
-  $call print_num(_tmp2)
-  _inner1 = $gfp canvas canvas::height
-  _tmp2 = $load _inner1
-  $call print_num(_tmp2)
   $jump lbl1
 
 lbl1:
@@ -117,7 +106,7 @@ lbl9:
 }
 
 fn main() -> int {
-let _const_0:int, _const_1:int, _const_10:int, _const_100:int, _const_20:int, _const_5:int, _const_50:int, _const_6:int, _inner4:&&shape, _inner7:&&(&canvas, &shape) -> int, _tmp1:&canvas, _tmp2:[&shape], _tmp3:&shape, _tmp5:int, _tmp6:&shape, _tmp8:&(&canvas, &shape) -> int, canvas:&canvas, i:int, shapes:[&shape]
+let _const_0:int, _const_1:int, _const_10:int, _const_100:int, _const_20:int, _const_50:int, _const_6:int, _inner4:&&shape, _inner7:&&(&canvas, &shape) -> int, _tmp1:&canvas, _tmp2:[&shape], _tmp3:&shape, _tmp5:int, _tmp6:&shape, _tmp8:&(&canvas, &shape) -> int, canvas:&canvas, i:int, shapes:[&shape]
 
 entry:
   _const_0 = $const 0
@@ -125,7 +114,6 @@ entry:
   _const_10 = $const 10
   _const_100 = $const 100
   _const_20 = $const 20
-  _const_5 = $const 5
   _const_50 = $const 50
   _const_6 = $const 6
   _tmp1 = $call mkCanvas(_const_100, _const_50)
@@ -143,7 +131,6 @@ lbl1:
   $branch _tmp5 lbl2 lbl3
 
 lbl2:
-  $call print_num(_const_5)
   _inner4 = $gep shapes i [true]
   _tmp3 = $load _inner4
   _inner4 = $gep shapes i [true]
@@ -285,6 +272,13 @@ lbl8:
   _tmp7 = $load _inner6
   _inner1 = $gep _tmp7 j [true]
   _tmp3 = $load _inner1
+  $call print_num(_tmp3)
+  _inner4 = $gfp canvas canvas::data
+  _tmp5 = $load _inner4
+  _inner6 = $gep _tmp5 i [true]
+  _tmp7 = $load _inner6
+  _inner1 = $gep _tmp7 j [true]
+  _tmp3 = $load _inner1
   $branch _tmp3 lbl10 lbl11
 
 lbl9:
@@ -313,4 +307,3 @@ entry:
   $store _inner3 drawRectangle
   $ret rect
 }
-

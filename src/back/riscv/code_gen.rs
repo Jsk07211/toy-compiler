@@ -156,7 +156,6 @@ impl CodeGen {
     }
 
     /// Generate code for an LIR function
-    #[allow(unreachable_code, unused_variables)] // remove this line after you implement this function
     fn gen_fn(&mut self, f: &lir::Function) -> Function<InfiniteRegister> {
         // Using RV64I ABI
         //
@@ -204,9 +203,9 @@ impl CodeGen {
         for (&local, _) in f.locals().iter() {
             // Just use zero register
             let dst = if *local == "_const_0" {
-                // Physical(Zero)
+                Physical(Zero)
                 // FIXME: Something weird happens for direct_call6 if I just make a fresh reg
-                self.fresh_reg()
+                // self.fresh_reg()
             } else {
                 self.fresh_reg()
             };
@@ -650,14 +649,24 @@ impl CodeGen {
         //    aligned at a 16-byte (2-word) boundary.
         let call_clobbered = self.param_registers.len() as i32;
         let overflow_args = 0.max(-8 + args.len() as i32);
-        // sp + fp + caller-saved regs (caller arg regs) + overflow regs (callee arg > 8)
+        // caller-saved regs (caller arg regs) + overflow regs (callee arg > 8)
         let mut new = (call_clobbered + overflow_args) * WORD_SIZE;
 
         // Ensure alignment to 16 bytes
         if new % (2 * WORD_SIZE) == WORD_SIZE {
             new += WORD_SIZE;
         }
+
+        self.emit(Instruction::Comment(format(format_args!(
+            "call new size {new:?}"
+        ))));
+
         self.max_stack_space_for_calls = self.max_stack_space_for_calls.max(new);
+
+        self.emit(Instruction::Comment(format(format_args!(
+            "call max size {:?}",
+            self.max_stack_space_for_calls
+        ))));
 
         // 2. save caller-save registers (except temporary registers) these are
         //    all the parameters (a-type registers) that are in use.
@@ -679,15 +688,16 @@ impl CodeGen {
         for (i, arg) in args.iter().enumerate() {
             if i < 8 {
                 self.emit_copy(Reg(ARG_REGISTERS[i]), *arg);
-            } else if let Reg(InfiniteRegister::Virtual(_)) = *arg {
+            // } else if let Reg(InfiniteRegister::Virtual(_)) = *arg {
+            } else {
                 // Eg. 0 to -8: Fp, -8 to -16: Sp, -16 to -24: _const_1
                 // self.locals acts as a stack that keeps track of position
                 // let offset = pos_in_local + 16
 
                 // FIXME: If I set _const_0 to Zero reg, mul 2, otherwise mul 3
                 // WHY IS THIS A THING
-                let mut offset = 3 * WORD_SIZE;
-                // let mut offset = 2 * WORD_SIZE;
+                let mut offset = 2 * WORD_SIZE;
+                // let mut offset = 0;
 
                 for (_, loc) in self.locals.iter() {
                     if loc == arg {
@@ -708,10 +718,11 @@ impl CodeGen {
                     dst: Mem(Physical(Sp), offset),
                     src: TMPR3,
                 });
-            } else {
-                // Can directly copy register/mem loc to Sp
-                self.emit_copy(MemoryL(Mem(Physical(Sp), 0)), *arg);
             }
+            // else {
+            //     // Can directly copy register/mem loc to Sp
+            //     self.emit_copy(MemoryL(Mem(Physical(Sp), 0)), *arg);
+            // }
         }
 
         // emit the call instruction
@@ -791,20 +802,6 @@ impl CodeGen {
                 target: JumpTarget::Global(id(".invalid_array_length")),
             });
 
-            // -- expected --
-            // ld t4, -32(fp)
-            // slli t0, t4, 3
-            // addi t0, t0, 8
-            // addi a0, t0, 0
-
-            // --  actual  --
-            // ld t4, -32(fp)
-            // slli t4, t4, 3
-            // sd t4, -32(fp)
-            // ld t4, -32(fp)
-            // addi t0, t4, 8
-            // addi a0, t0, 0
-
             // 2. tmp3 = num_elems * WORD_SIZE
             self.emit(Instruction::ArithI {
                 op: ArithOp::Sll,
@@ -827,50 +824,12 @@ impl CodeGen {
             })
         }
 
-        // Emit the call
-        let insns: Vec<_> = self
-            .param_registers
-            .iter()
-            .enumerate()
-            .map(|(i, r)| Instruction::Sd {
-                dst: Mem(Physical(Sp), i as i32 * WORD_SIZE),
-                src: *r,
-            })
-            .collect();
-        for insn in insns.into_iter() {
-            self.emit(insn);
-        }
-
-        self.emit(Instruction::mov(Physical(A0), TMPR0));
-
-        // FIXME: Why can't I use call for this? Why is the saving registers stuff so weird???
-        self.emit(Instruction::Jal {
-            dst: Physical(Ra),
-            target: JumpTarget::Global(id(ALLOC_FN)),
-        });
-
-        // 2. lhs = alloc(num_elems + WORD_SIZE)
-        let lhs_loc = self.read_to_register(lhs, TMPR0);
-        // FIXME: ALSO ANOTHER REASON WHY I CANT USE EMIT_CALL
-        self.emit(Instruction::mov(lhs_loc, Physical(A0)));
-
-        // Restore registers
-        let insns: Vec<_> = self
-            .param_registers
-            .iter()
-            .enumerate()
-            .map(|(i, r)| Instruction::Ld {
-                dst: *r,
-                src: Mem(Physical(Sp), i as i32 * WORD_SIZE),
-            })
-            .collect();
-
-        for insn in insns.into_iter() {
-            self.emit(insn);
-        }
+        // // Emit the call
+        self.emit_call(Some(lhs), Instruction::call(id(ALLOC_FN)), vec![Reg(TMPR0)]);
 
         // 3. store header -> lhs
         let header = self.compute_obj_hdr(num_elems.is_some(), *typ);
+        let lhs_loc = self.read_to_register(lhs, TMPR0);
 
         self.emit(Instruction::Comment(format(format_args!(
             "header: {header:?}"
