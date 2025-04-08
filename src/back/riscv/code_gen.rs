@@ -1,6 +1,5 @@
 //! Initial code generation for RISC-V
 // Remove the following line after you are done with all the `todo!` macros.
-#![allow(clippy::diverging_sub_expression)]
 
 /*
 How temporary registers are used:
@@ -22,7 +21,7 @@ use super::*;
 use crate::{middle::lir, types::TypeI};
 
 use lir::{id, Id};
-use std::{fmt::format, mem};
+use std::mem;
 
 use PhysicalRegister::*;
 
@@ -168,7 +167,6 @@ impl CodeGen {
 
         // caller allocs space for callee prms
         for (i, (prm, _)) in f.prms().iter().enumerate() {
-            // self.emit(Instruction::Comment(format(format_args!("prm: {:?}, i {:?}", prm, i))));
             let dst = if i < 8 {
                 // Load to arg registers in asm_out
                 self.param_registers.push(ARG_REGISTERS[i]);
@@ -282,6 +280,7 @@ impl CodeGen {
             } => {
                 let left = self.read_to_register(left, TMPR1);
                 let right = self.read_to_register(right, TMPR2);
+                let dst = self.read_to_register(lhs, TMPR3);
 
                 let op = match aop {
                     lir::ArithOp::Add => ArithOp::Add,
@@ -290,6 +289,14 @@ impl CodeGen {
                     lir::ArithOp::Div => ArithOp::Div,
                 };
 
+                // `op` lhs, left, right
+                self.emit(Instruction::Arith {
+                    op,
+                    dst,
+                    lhs: left,
+                    rhs: right,
+                });
+
                 if op == ArithOp::Div {
                     // tmp2 = r == 0
                     self.emit(Instruction::SCmpZ {
@@ -297,64 +304,25 @@ impl CodeGen {
                         lhs: right,
                         cond: Condition::Equal,
                     });
+
+                    // add tmp0, tmp0, tmp2
+                    self.emit(Instruction::Arith {
+                        op: ArithOp::Add,
+                        dst,
+                        lhs: dst,
+                        rhs: TMPR0,
+                    });
                 }
-
-                match self.get_loc(lhs) {
-                    Reg(dst) => {
-                        // `op` lhs, left, right
-                        self.emit(Instruction::Arith {
-                            op,
-                            dst,
-                            lhs: left,
-                            rhs: right,
-                        });
-
-                        if op == ArithOp::Div {
-                            // add tmp0, tmp0, tmp2
-                            self.emit(Instruction::Arith {
-                                op: ArithOp::Add,
-                                dst,
-                                lhs: dst,
-                                rhs: TMPR0,
-                            });
-                        }
-                    }
-                    MemoryL(dst) => {
-                        // `op` tmp0, left, right
-                        self.emit(Instruction::Arith {
-                            op,
-                            dst: TMPR0,
-                            lhs: left,
-                            rhs: right,
-                        });
-
-                        if op == ArithOp::Div {
-                            // add tmp0, tmp0, tmp2
-                            self.emit(Instruction::Arith {
-                                op: ArithOp::Add,
-                                dst: TMPR0,
-                                lhs: TMPR0,
-                                rhs: TMPR2,
-                            });
-                        }
-
-                        // sd lhs, tmp0
-                        self.emit(Instruction::Sd { dst, src: TMPR0 });
-                    }
-                };
             }
             Call { lhs, callee, args } => {
                 let lhs = if let Some(id) = lhs { Some(id) } else { None };
 
                 let call_insn = if let Reg(src) = self.get_loc(callee) {
-                    // self.emit(Instruction::Comment(format(format_args!("{src:?}"))));
-
                     Instruction::Jalr {
                         dst: Physical(Ra),
                         target: src,
                     }
                 } else {
-                    // self.emit(Instruction::Comment(format(format_args!("{callee:?}"))));
                     Instruction::call(*callee)
                 };
 
@@ -443,10 +411,6 @@ impl CodeGen {
                 let offset = self.read_to_register(idx, TMPR0);
                 let ptr = self.read_to_register(src, TMPR3);
 
-                // self.emit(Instruction::Comment(format(format_args!(
-                //     "arr ptr: {ptr:?}"
-                // ))));
-
                 if *checked {
                     if let MemoryL(Mem(hdr, _)) = self.get_pointee(MemoryL(Mem(ptr, -WORD_SIZE))) {
                         // srli hdr, hdr, 3
@@ -456,8 +420,6 @@ impl CodeGen {
                             lhs: hdr,
                             rhs: 3,
                         });
-
-                        // self.emit(Instruction::Comment(format(format_args!("ptr=={ptr:?}"))));
 
                         // if (offset < 0), j .oob
                         self.emit(Instruction::Branch {
@@ -512,38 +474,32 @@ impl CodeGen {
                     TMPR3,
                 );
             }
-            Load { lhs, src } => {
-                // self.emit(Instruction::Comment(format(format_args!(
-                //     "{lhs:?}, src: {src:?}"
-                // ))));
-
-                match (self.get_loc(lhs), self.get_loc(src)) {
-                    (Reg(dst), Reg(src)) => {
-                        self.emit(Instruction::Ld {
-                            dst,
-                            src: Mem(src, 0),
-                        });
-                    }
-                    (MemoryL(dst), MemoryL(src)) => {
-                        self.emit(Instruction::Ld { dst: TMPR3, src });
-                        self.emit(Instruction::Sd { dst, src: TMPR3 });
-                    }
-                    (MemoryL(dst), Reg(src)) => {
-                        self.emit(Instruction::Ld {
-                            dst: TMPR3,
-                            src: Mem(src, 0),
-                        });
-                        self.emit(Instruction::Sd { dst, src: TMPR3 });
-                    }
-                    (Reg(dst), MemoryL(src)) => {
-                        self.emit(Instruction::Ld { dst: TMPR3, src });
-                        self.emit(Instruction::Sd {
-                            dst: Mem(dst, 0),
-                            src: TMPR3,
-                        });
-                    }
+            Load { lhs, src } => match (self.get_loc(lhs), self.get_loc(src)) {
+                (Reg(dst), Reg(src)) => {
+                    self.emit(Instruction::Ld {
+                        dst,
+                        src: Mem(src, 0),
+                    });
                 }
-            }
+                (MemoryL(dst), MemoryL(src)) => {
+                    self.emit(Instruction::Ld { dst: TMPR3, src });
+                    self.emit(Instruction::Sd { dst, src: TMPR3 });
+                }
+                (MemoryL(dst), Reg(src)) => {
+                    self.emit(Instruction::Ld {
+                        dst: TMPR3,
+                        src: Mem(src, 0),
+                    });
+                    self.emit(Instruction::Sd { dst, src: TMPR3 });
+                }
+                (Reg(dst), MemoryL(src)) => {
+                    self.emit(Instruction::Ld { dst: TMPR3, src });
+                    self.emit(Instruction::Sd {
+                        dst: Mem(dst, 0),
+                        src: TMPR3,
+                    });
+                }
+            },
             Store { dst, op } => match (self.get_loc(dst), self.get_loc(op)) {
                 (Reg(dst), Reg(src)) => {
                     self.emit(Instruction::Sd {
@@ -668,19 +624,8 @@ impl CodeGen {
                 // Eg. -8 to -16: Ra, -16 to -24: Sp, -24 to -32: FIRST LOCAL
                 // self.locals acts as a stack that keeps track of position
                 // let offset = pos_in_local + 24
-
-                // FIXME: If I set _const_0 to Zero reg, mul 2, otherwise mul 3
-                // WHY IS THIS A THING
-                let mut offset = 3 * WORD_SIZE;
-                // let mut offset = 0;
-
-                for (_, loc) in self.locals.iter() {
-                    if loc == arg {
-                        break;
-                    }
-
-                    offset += 8;
-                }
+                let pos = self.locals.iter().position(|(_, loc)| loc == arg).unwrap() as i32;
+                let mut offset = (3 + pos) * WORD_SIZE;
 
                 self.emit(Instruction::Ld {
                     dst: TMPR3,
@@ -694,50 +639,34 @@ impl CodeGen {
                     src: TMPR3,
                 });
             }
-            // else {
-            //     // Can directly copy register/mem loc to Sp
-            //     self.emit_copy(MemoryL(Mem(Physical(Sp), 0)), *arg);
-            // }
         }
 
         // emit the call instruction
         self.emit(call_insn);
 
         // post-return sequence:
-        let insns = if let Some(loc) = return_loc {
+        let loc = if let Some(loc) = return_loc {
             // 1. save the return value from a0 to lhs.
             self.emit_copy(loc, Reg(ARG_REGISTERS[0]));
+            Some(loc)
+        } else {
+            None
+        };
 
-            // 2. restore parameter & caller-save registers, except the lhs
-            let mut insns = vec![];
-            for (i, prm_reg) in self.param_registers.iter().enumerate() {
-                if Reg(*prm_reg) == loc {
-                    continue;
-                }
-
-                let offset = WORD_SIZE * (i as i32 + overflow_args);
-
-                insns.push(Instruction::Ld {
-                    dst: *prm_reg,
-                    src: Mem(Physical(Sp), offset),
-                });
+        // 2. restore parameter & caller-save registers, except the lhs
+        let mut insns = vec![];
+        for (i, prm_reg) in self.param_registers.iter().enumerate() {
+            if loc.is_some() && Reg(*prm_reg) == loc.unwrap() {
+                continue;
             }
 
-            insns
-        } else {
-            self.param_registers
-                .iter()
-                .enumerate()
-                .map(|(i, prm_reg)| {
-                    let offset = WORD_SIZE * (i as i32 + overflow_args);
+            let offset = WORD_SIZE * (i as i32 + overflow_args);
 
-                    Instruction::Ld {
-                        dst: *prm_reg,
-                        src: Mem(Physical(Sp), offset),
-                    }
-                })
-                .collect()
-        };
+            insns.push(Instruction::Ld {
+                dst: *prm_reg,
+                src: Mem(Physical(Sp), offset),
+            });
+        }
 
         for insn in insns.into_iter() {
             self.emit(insn);
@@ -823,18 +752,12 @@ impl CodeGen {
             rhs: TMPR1,
         });
 
-        // self.emit(Instruction::Comment(format(format_args!(
-        //     "store header -> lhs"
-        // ))));
         self.emit(Instruction::Sd {
             dst: Mem(lhs_loc, 0),
             src: TMPR0,
         });
 
         // 4. make lhs point to the start of the first element's data.
-        // self.emit(Instruction::Comment(format(format_args!(
-        //     "Point to start of first elem"
-        // ))));
         self.emit(Instruction::ArithI {
             op: ArithOp::Add,
             dst: lhs_loc,
@@ -1002,12 +925,6 @@ impl CodeGen {
             assert!(len < 57); // number of fields (<= 56)
 
             hdr.set_bits(2..7, len); // hdr[2:7] for n_fields
-
-            // FIXME: Use this for debugging purposes
-            // for (id, (offset, is_ptr_is_arr)) in fields.iter() {
-            //    println!("{id:?} at {offset:?} offset is {is_ptr_is_arr:?}");
-            //    hdr.set_bit(8 + offset, *is_ptr_is_arr);
-            // }
 
             for (i, field) in fields.values().enumerate() {
                 hdr.set_bit(i + 8, field.1);
