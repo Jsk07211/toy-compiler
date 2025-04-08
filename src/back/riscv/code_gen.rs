@@ -201,21 +201,8 @@ impl CodeGen {
         //
         // 2. Only when we are adding GC support: move parameters to the stack.
         for (&local, _) in f.locals().iter() {
-            // Just use zero register
-            let dst = if *local == "_const_0" {
-                Physical(Zero)
-                // FIXME: Something weird happens for direct_call6 if I just make a fresh reg
-                // self.fresh_reg()
-            } else {
-                self.fresh_reg()
-            };
-
-            prologue.push(Instruction::Comment(format(format_args!(
-                "Local {:?} : {:?}",
-                local, dst
-            ))));
+            let dst = self.fresh_reg();
             prologue.push(Instruction::mov(dst, Physical(Zero)));
-
             self.locals.insert(local, Reg(dst));
         }
 
@@ -277,8 +264,6 @@ impl CodeGen {
     fn gen_insn(&mut self, insn: &lir::Inst) {
         use lir::Inst::*;
 
-        // hint: you can use comments like the one below to insert debug
-        // information into the instruction stream you are generating:
         self.emit(Instruction::Comment(insn.to_string()));
 
         match insn {
@@ -295,8 +280,8 @@ impl CodeGen {
                 left,
                 right,
             } => {
-                let left = self.read_to_register(left, TMPR0);
-                let right = self.read_to_register(right, TMPR1);
+                let left = self.read_to_register(left, TMPR1);
+                let right = self.read_to_register(right, TMPR2);
 
                 let op = match aop {
                     lir::ArithOp::Add => ArithOp::Add,
@@ -308,7 +293,7 @@ impl CodeGen {
                 if op == ArithOp::Div {
                     // tmp2 = r == 0
                     self.emit(Instruction::SCmpZ {
-                        dst: TMPR2,
+                        dst: TMPR0,
                         lhs: right,
                         cond: Condition::Equal,
                     });
@@ -330,7 +315,7 @@ impl CodeGen {
                                 op: ArithOp::Add,
                                 dst,
                                 lhs: dst,
-                                rhs: TMPR2,
+                                rhs: TMPR0,
                             });
                         }
                     }
@@ -458,9 +443,9 @@ impl CodeGen {
                 let offset = self.read_to_register(idx, TMPR0);
                 let ptr = self.read_to_register(src, TMPR3);
 
-                self.emit(Instruction::Comment(format(format_args!(
-                    "arr ptr: {ptr:?}"
-                ))));
+                // self.emit(Instruction::Comment(format(format_args!(
+                //     "arr ptr: {ptr:?}"
+                // ))));
 
                 if *checked {
                     if let MemoryL(Mem(hdr, _)) = self.get_pointee(MemoryL(Mem(ptr, -WORD_SIZE))) {
@@ -472,7 +457,7 @@ impl CodeGen {
                             rhs: 3,
                         });
 
-                        self.emit(Instruction::Comment(format(format_args!("ptr=={ptr:?}"))));
+                        // self.emit(Instruction::Comment(format(format_args!("ptr=={ptr:?}"))));
 
                         // if (offset < 0), j .oob
                         self.emit(Instruction::Branch {
@@ -528,9 +513,9 @@ impl CodeGen {
                 );
             }
             Load { lhs, src } => {
-                self.emit(Instruction::Comment(format(format_args!(
-                    "{lhs:?}, src: {src:?}"
-                ))));
+                // self.emit(Instruction::Comment(format(format_args!(
+                //     "{lhs:?}, src: {src:?}"
+                // ))));
 
                 match (self.get_loc(lhs), self.get_loc(src)) {
                     (Reg(dst), Reg(src)) => {
@@ -657,16 +642,7 @@ impl CodeGen {
             new += WORD_SIZE;
         }
 
-        self.emit(Instruction::Comment(format(format_args!(
-            "call new size {new:?}"
-        ))));
-
         self.max_stack_space_for_calls = self.max_stack_space_for_calls.max(new);
-
-        self.emit(Instruction::Comment(format(format_args!(
-            "call max size {:?}",
-            self.max_stack_space_for_calls
-        ))));
 
         // 2. save caller-save registers (except temporary registers) these are
         //    all the parameters (a-type registers) that are in use.
@@ -688,15 +664,14 @@ impl CodeGen {
         for (i, arg) in args.iter().enumerate() {
             if i < 8 {
                 self.emit_copy(Reg(ARG_REGISTERS[i]), *arg);
-            // } else if let Reg(InfiniteRegister::Virtual(_)) = *arg {
             } else {
-                // Eg. 0 to -8: Fp, -8 to -16: Sp, -16 to -24: _const_1
+                // Eg. -8 to -16: Ra, -16 to -24: Sp, -24 to -32: FIRST LOCAL
                 // self.locals acts as a stack that keeps track of position
-                // let offset = pos_in_local + 16
+                // let offset = pos_in_local + 24
 
                 // FIXME: If I set _const_0 to Zero reg, mul 2, otherwise mul 3
                 // WHY IS THIS A THING
-                let mut offset = 2 * WORD_SIZE;
+                let mut offset = 3 * WORD_SIZE;
                 // let mut offset = 0;
 
                 for (_, loc) in self.locals.iter() {
@@ -831,9 +806,6 @@ impl CodeGen {
         let header = self.compute_obj_hdr(num_elems.is_some(), *typ);
         let lhs_loc = self.read_to_register(lhs, TMPR0);
 
-        self.emit(Instruction::Comment(format(format_args!(
-            "header: {header:?}"
-        ))));
         if let Some(num_elems) = num_elems {
             self.emit(Instruction::ArithI {
                 op: ArithOp::Sll,

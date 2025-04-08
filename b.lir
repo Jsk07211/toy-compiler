@@ -1,309 +1,65 @@
-funptr drawRectangle: &(&canvas, &shape) -> int
-funptr mkCanvas: &(int, int) -> &canvas
-funptr printCanvas: &(&canvas) -> int
-funptr rectangle: &(int, int, int, int) -> &shape
+funptr foo: &(int, int, int, int, int, int, int, int, int) -> int
 
-struct canvas {
-  data: [[int]]
-  height: int
-  width: int
-}
-
-struct shape {
-  draw: &(&canvas, &shape) -> int
-  h: int
-  r: int
-  w: int
-  x: int
-  y: int
-}
-
-extern print_char: (int) -> int
 extern print_num: (int) -> int
 
-fn drawRectangle(canvas:&canvas, rect:&shape) -> int {
-let _const_0:int, _const_1:int, _inner1:&int, _inner5:&[[int]], _inner7:&[int], _tmp2:int, _tmp3:int, _tmp4:int, _tmp6:[[int]], _tmp8:[int], i:int, j:int
+fn foo(a:int, b:int, c:int, d:int, e:int, f:int, g:int, h:int, i:int) -> int {
+let _const_10:int, _tmp1:int, _tmp2:int
 
 entry:
-  _const_0 = $const 0
-  _const_1 = $const 1
-  $jump lbl1
-
-lbl1:
-  _inner1 = $gfp rect shape::h
-  _tmp2 = $load _inner1
-  _tmp3 = $cmp lt i _tmp2
-  $branch _tmp3 lbl4 lbl5
-
-lbl10:
-  _inner1 = $gfp rect shape::x
-  _tmp4 = $load _inner1
-  _tmp3 = $arith add j _tmp4
-  _inner1 = $gfp canvas canvas::width
-  _tmp4 = $load _inner1
-  _tmp2 = $cmp lt _tmp3 _tmp4
-  _tmp4 = $copy _tmp2
-  $jump lbl12
-
-lbl11:
-  _tmp4 = $copy _const_0
-  $jump lbl12
-
-lbl12:
-  $branch _tmp4 lbl8 lbl9
-
-lbl2:
-  j = $copy _const_0
-  $jump lbl7
-
-lbl3:
-  $ret _const_0
-
-lbl4:
-  _inner1 = $gfp rect shape::y
-  _tmp3 = $load _inner1
-  _tmp2 = $arith add i _tmp3
-  _inner1 = $gfp canvas canvas::height
-  _tmp3 = $load _inner1
-  _tmp4 = $cmp lt _tmp2 _tmp3
-  _tmp3 = $copy _tmp4
-  $jump lbl6
-
-lbl5:
-  _tmp3 = $copy _const_0
-  $jump lbl6
-
-lbl6:
-  $branch _tmp3 lbl2 lbl3
-
-lbl7:
-  _inner1 = $gfp rect shape::w
-  _tmp3 = $load _inner1
-  _tmp4 = $cmp lt j _tmp3
-  $branch _tmp4 lbl10 lbl11
-
-lbl8:
-  _inner5 = $gfp canvas canvas::data
-  _tmp6 = $load _inner5
-  _inner1 = $gfp rect shape::y
-  _tmp4 = $load _inner1
-  _tmp2 = $arith add i _tmp4
-  _inner7 = $gep _tmp6 _tmp2 [true]
-  _tmp8 = $load _inner7
-  _inner1 = $gfp rect shape::x
-  _tmp2 = $load _inner1
-  _tmp4 = $arith add j _tmp2
-  _inner1 = $gep _tmp8 _tmp4 [true]
-  $store _inner1 _const_1
-  _tmp4 = $arith add j _const_1
-  j = $copy _tmp4
-  $jump lbl7
-
-lbl9:
-  _tmp4 = $arith add i _const_1
-  i = $copy _tmp4
-  $jump lbl1
+  _const_10 = $const 10
+  _tmp1 = $arith mul a _const_10
+  _tmp2 = $arith add _tmp1 b
+  a = $copy _tmp2
+  _tmp2 = $arith mul a _const_10
+  _tmp1 = $arith add _tmp2 c
+  a = $copy _tmp1
+  _tmp1 = $arith mul a _const_10
+  _tmp2 = $arith add _tmp1 d
+  a = $copy _tmp2
+  _tmp2 = $arith mul a _const_10
+  _tmp1 = $arith add _tmp2 e
+  a = $copy _tmp1
+  _tmp1 = $arith mul a _const_10
+  _tmp2 = $arith add _tmp1 f
+  a = $copy _tmp2
+  _tmp2 = $arith mul a _const_10
+  _tmp1 = $arith add _tmp2 g
+  a = $copy _tmp1
+  _tmp1 = $arith mul a _const_10
+  _tmp2 = $arith add _tmp1 h
+  a = $copy _tmp2
+  _tmp2 = $arith add a i
+  a = $copy _tmp2
+  $call print_num(a)
+  $call print_num(b)
+  $call print_num(c)
+  $call print_num(d)
+  $call print_num(e)
+  $call print_num(f)
+  $call print_num(g)
+  $call print_num(h)
+  $call print_num(i)
+  $ret a
 }
 
 fn main() -> int {
-let _const_0:int, _const_1:int, _const_10:int, _const_100:int, _const_20:int, _const_50:int, _const_6:int, _inner4:&&shape, _inner7:&&(&canvas, &shape) -> int, _tmp1:&canvas, _tmp2:[&shape], _tmp3:&shape, _tmp5:int, _tmp6:&shape, _tmp8:&(&canvas, &shape) -> int, canvas:&canvas, i:int, shapes:[&shape]
+let _const_1:int, _const_107:int, _const_2:int, _const_3:int, _const_4:int, _const_5:int, _const_6:int, _const_7:int, _const_8:int, _tmp1:int, _tmp2:int, x:int, y:int
 
 entry:
-  _const_0 = $const 0
   _const_1 = $const 1
-  _const_10 = $const 10
-  _const_100 = $const 100
-  _const_20 = $const 20
-  _const_50 = $const 50
+  _const_107 = $const 107
+  _const_2 = $const 2
+  _const_3 = $const 3
+  _const_4 = $const 4
+  _const_5 = $const 5
   _const_6 = $const 6
-  _tmp1 = $call mkCanvas(_const_100, _const_50)
-  canvas = $copy _tmp1
-  $call print_char(_const_10)
-  _tmp2 = $alloc_array _const_6 &shape
-  shapes = $copy _tmp2
-  _tmp3 = $call rectangle(_const_20, _const_20, _const_10, _const_20)
-  _inner4 = $gep shapes _const_0 [true]
-  $store _inner4 _tmp3
-  $jump lbl1
-
-lbl1:
-  _tmp5 = $cmp gt _const_1 i
-  $branch _tmp5 lbl2 lbl3
-
-lbl2:
-  _inner4 = $gep shapes i [true]
-  _tmp3 = $load _inner4
-  _inner4 = $gep shapes i [true]
-  _tmp6 = $load _inner4
-  _inner7 = $gfp _tmp6 shape::draw
-  _tmp8 = $load _inner7
-  $call _tmp8(canvas, _tmp3)
-  _tmp5 = $arith add i _const_1
-  i = $copy _tmp5
-  $jump lbl1
-
-lbl3:
-  $call printCanvas(canvas)
-  $ret _const_0
-}
-
-fn mkCanvas(x:int, y:int) -> &canvas {
-let _const_1:int, _inner4:&[int], _inner6:&[[int]], _inner7:&int, _tmp1:[[int]], _tmp2:int, _tmp3:[int], _tmp5:&canvas, canvas:&canvas, data:[[int]], i:int
-
-entry:
-  _const_1 = $const 1
-  _tmp1 = $alloc_array y [int]
-  data = $copy _tmp1
-  $jump lbl1
-
-lbl1:
-  _tmp2 = $cmp lt i y
-  $branch _tmp2 lbl2 lbl3
-
-lbl2:
-  _tmp3 = $alloc_array x int
-  _inner4 = $gep data i [true]
-  $store _inner4 _tmp3
-  _tmp2 = $arith add i _const_1
-  i = $copy _tmp2
-  $jump lbl1
-
-lbl3:
-  _tmp5 = $alloc_single canvas
-  canvas = $copy _tmp5
-  _inner6 = $gfp canvas canvas::data
-  $store _inner6 data
-  _inner7 = $gfp canvas canvas::height
-  $store _inner7 y
-  _inner7 = $gfp canvas canvas::width
-  $store _inner7 x
-  $ret canvas
-}
-
-fn printCanvas(canvas:&canvas) -> int {
-let _const_0:int, _const_1:int, _const_10:int, _const_124:int, _const_32:int, _const_43:int, _const_45:int, _const_46:int, _inner1:&int, _inner4:&[[int]], _inner6:&[int], _tmp2:int, _tmp3:int, _tmp5:[[int]], _tmp7:[int], i:int, j:int
-
-entry:
-  _const_0 = $const 0
-  _const_1 = $const 1
-  _const_10 = $const 10
-  _const_124 = $const 124
-  _const_32 = $const 32
-  _const_43 = $const 43
-  _const_45 = $const 45
-  _const_46 = $const 46
-  $call print_char(_const_43)
-  j = $copy _const_0
-  $jump lbl1
-
-lbl1:
-  _inner1 = $gfp canvas canvas::width
-  _tmp2 = $load _inner1
-  _tmp3 = $cmp lt j _tmp2
-  $branch _tmp3 lbl2 lbl3
-
-lbl10:
-  $call print_char(_const_46)
-  $jump lbl12
-
-lbl11:
-  $call print_char(_const_32)
-  $jump lbl12
-
-lbl12:
-  _tmp3 = $arith add j _const_1
-  j = $copy _tmp3
-  $jump lbl7
-
-lbl13:
-  _inner1 = $gfp canvas canvas::width
-  _tmp3 = $load _inner1
-  _tmp2 = $cmp lt j _tmp3
-  $branch _tmp2 lbl14 lbl15
-
-lbl14:
-  $call print_char(_const_45)
-  _tmp2 = $arith add j _const_1
-  j = $copy _tmp2
-  $jump lbl13
-
-lbl15:
-  $call print_char(_const_43)
-  $call print_char(_const_10)
-  $ret _const_0
-
-lbl2:
-  $call print_char(_const_45)
-  _tmp3 = $arith add j _const_1
-  j = $copy _tmp3
-  $jump lbl1
-
-lbl3:
-  $call print_char(_const_43)
-  $call print_char(_const_10)
-  $jump lbl4
-
-lbl4:
-  _inner1 = $gfp canvas canvas::height
-  _tmp3 = $load _inner1
-  _tmp2 = $cmp lt i _tmp3
-  $branch _tmp2 lbl5 lbl6
-
-lbl5:
-  j = $copy _const_0
-  $call print_char(_const_124)
-  $jump lbl7
-
-lbl6:
-  $call print_char(_const_43)
-  j = $copy _const_0
-  $jump lbl13
-
-lbl7:
-  _inner1 = $gfp canvas canvas::width
-  _tmp2 = $load _inner1
-  _tmp3 = $cmp lt j _tmp2
-  $branch _tmp3 lbl8 lbl9
-
-lbl8:
-  _inner4 = $gfp canvas canvas::data
-  _tmp5 = $load _inner4
-  _inner6 = $gep _tmp5 i [true]
-  _tmp7 = $load _inner6
-  _inner1 = $gep _tmp7 j [true]
-  _tmp3 = $load _inner1
-  $call print_num(_tmp3)
-  _inner4 = $gfp canvas canvas::data
-  _tmp5 = $load _inner4
-  _inner6 = $gep _tmp5 i [true]
-  _tmp7 = $load _inner6
-  _inner1 = $gep _tmp7 j [true]
-  _tmp3 = $load _inner1
-  $branch _tmp3 lbl10 lbl11
-
-lbl9:
-  $call print_char(_const_124)
-  $call print_char(_const_10)
-  _tmp3 = $arith add i _const_1
-  i = $copy _tmp3
-  $jump lbl4
-}
-
-fn rectangle(x:int, y:int, h:int, w:int) -> &shape {
-let _inner2:&int, _inner3:&&(&canvas, &shape) -> int, _tmp1:&shape, rect:&shape
-
-entry:
-  _tmp1 = $alloc_single shape
-  rect = $copy _tmp1
-  _inner2 = $gfp rect shape::x
-  $store _inner2 x
-  _inner2 = $gfp rect shape::y
-  $store _inner2 y
-  _inner2 = $gfp rect shape::h
-  $store _inner2 h
-  _inner2 = $gfp rect shape::w
-  $store _inner2 w
-  _inner3 = $gfp rect shape::draw
-  $store _inner3 drawRectangle
-  $ret rect
+  _const_7 = $const 7
+  _const_8 = $const 8
+  _tmp1 = $call foo(_const_1, _const_3, _const_5, _const_7, _const_2, _const_4, _const_6, _const_8, _const_7)
+  x = $copy _tmp1
+  _tmp1 = $arith div x _const_107
+  _tmp2 = $arith mul _tmp1 _const_107
+  _tmp1 = $arith sub x _tmp2
+  x = $copy _tmp1
+  $ret x
 }
