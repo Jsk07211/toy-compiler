@@ -27,10 +27,15 @@ struct Args {
     /// the output format
     #[arg(value_enum, short, long, default_value_t = Output::Exec)]
     out: Output,
+    /// compile without the GC
+    #[arg(long = "no-gc", default_value_t = true)]
+    no_gc: bool,
 }
 
 const GCC: &str = "riscv64-unknown-linux-gnu-gcc";
-const RUNTIME_LIB: &str = "runtime/cflat_lib_riscv.c";
+const RUNTIME_LIB_GC: &str = "runtime/cflat_lib_riscv_gc.c";
+const RUNTIME_LIB_NO_GC: &str = "runtime/cflat_lib_riscv.c";
+const RUNTIME_DIR: &str = "runtime";
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, ValueEnum)]
 enum Output {
@@ -130,7 +135,12 @@ fn main() {
                 .unwrap()
                 .to_string();
 
-            compile(asm, exec_file);
+            let runtime_lib = if args.no_gc {
+                RUNTIME_LIB_NO_GC
+            } else {
+                RUNTIME_LIB_GC
+            };
+            compile(asm, exec_file, runtime_lib);
         }
         Output::Tokens => unreachable!("Lexing should have been handled by this point."),
     }
@@ -145,7 +155,7 @@ fn codegen(program: &lir::Program) -> String {
 
 // compiles the given assembly along with the cflat runtime library using gcc.
 // the backend is passed to decide which gcc binary to use.
-fn compile(asm: String, exec_file: String) {
+fn compile(asm: String, exec_file: String, runtime_lib: &str) {
     use std::process::*;
 
     // a temporary file to contain the assembly for compilation.
@@ -163,7 +173,9 @@ fn compile(asm: String, exec_file: String) {
     let gcc_output = Command::new(GCC)
         .args([
             "-g",
-            RUNTIME_LIB,
+            "-I",
+            RUNTIME_DIR,
+            runtime_lib,
             asm_file.path().to_str().unwrap(),
             "-o",
             &exec_file,
