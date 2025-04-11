@@ -9,6 +9,11 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "gc_hooks.h"
+
+// This function is defined in "gc_hooks.h", the autograder will replace it for
+// testing.
+inline void gc_finish(size_t used_heap_size_in_words);
 
 // RV64G word size in bytes.
 #define WORDSIZE 8
@@ -52,9 +57,6 @@ static size_t heap_size;
 // the two semi-spaces of the heap.
 static uintptr_t *from_space;
 static uintptr_t *to_space;
-
-// number of GC invocations, used for debugging
-static int64_t gc_invocations;
 
 // The tip of the space from which we are allocating (from space during normal
 // allocation, to space during GC).
@@ -169,7 +171,9 @@ void gc(uintptr_t *curr_frame_ptr) {
   // elements from the scan_ptr side, and add new objects on the bump_ptr side,
   // effectively implementing breadth-first traversal.
 
+  // DO NOT REMOVE THESE LINES, THEY ARE USED BY THE AUTOGRADER
   gc_invocations++;
+  gc_finish(bump_ptr - from_space);
 }
 
 // allocate memory; takes the number of words to allocate and returns a pointer

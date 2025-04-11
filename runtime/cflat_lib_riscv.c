@@ -13,6 +13,9 @@
 // RV64G word size in bytes.
 #define WORDSIZE 8
 
+// a dummy function so we can test the codegen without a GC
+void _cflat_init_gc() {}
+
 // prints a message to standard err and exits with a non-zero return code.
 void _cflat_panic(const char *message) {
   fprintf(stderr, "%s\n", message);
