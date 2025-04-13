@@ -169,7 +169,7 @@ impl Lower {
                     return *typ;
                 }
             }
-            
+
             if let Some(&typ) = self.funptrs.get(x) {
                 typ
             } else {
