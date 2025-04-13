@@ -160,19 +160,21 @@ impl Lower {
 
     /// return the type of variable `x`.
     fn type_of(&self, x: &lir::Id) -> Type {
-        for (id, typ) in self.prms.iter() {
-            if id == x {
-                return *typ;
-            }
-        }
-
         // If not local var, could be function ptr, so we look up in functions
         if let Some(&typ) = self.locals.get(x) {
             typ
-        } else if let Some(&typ) = self.funptrs.get(x) {
-            typ
         } else {
-            *self.externs.get(x).unwrap()
+            for (id, typ) in self.prms.iter() {
+                if id == x {
+                    return *typ;
+                }
+            }
+            
+            if let Some(&typ) = self.funptrs.get(x) {
+                typ
+            } else {
+                *self.externs.get(x).unwrap()
+            }
         }
     }
 }
