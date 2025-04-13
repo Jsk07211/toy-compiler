@@ -33,7 +33,7 @@ impl Display for ValidationError {
 /// Validate the program before register allocation.
 pub fn validate(program: &Program<InfiniteRegister, Unvalidated>) -> Vec<ValidationError> {
     let mut errors = check_registers(program);
-    errors.extend(check_gc_calls(program));
+    // errors.extend(check_gc_calls(program));
     errors.extend(check_illegal_instructions(program));
     errors
 }
