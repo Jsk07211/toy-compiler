@@ -163,16 +163,18 @@ impl Lower {
         // If not local var, could be function ptr, so we look up in functions
         if let Some(&typ) = self.locals.get(x) {
             typ
-        } else if let Some(&typ) = self.funptrs.get(x) {
-            typ
-        } else if let Some(&typ) = self.externs.get(x) {
-            typ
         } else {
-            *self
-                .prms
-                .iter()
-                .find_map(|(id, typ)| if id == x { Some(typ) } else { None })
-                .unwrap()
+            for (id, typ) in self.prms.iter() {
+                if id == x {
+                    return *typ;
+                }
+            }
+
+            if let Some(&typ) = self.funptrs.get(x) {
+                typ
+            } else {
+                *self.externs.get(x).unwrap()
+            }
         }
     }
 }
@@ -333,7 +335,7 @@ fn lower_stmt(low: &mut Lower, stmt: &Stmt, loop_info: Option<(lir::Id, lir::Id)
                     low.release(&[dst, idx]);
 
                     low.emit_inst(Inst::Store { dst: elp, op });
-                    low.release(&[elp]);
+                    low.release(&[elp, op]);
 
                     elp
                 }
@@ -351,7 +353,7 @@ fn lower_stmt(low: &mut Lower, stmt: &Stmt, loop_info: Option<(lir::Id, lir::Id)
 
                     // Get field id and type
                     let fld = id(field);
-                    let fld_type = *low.structs.get(&sid).unwrap().get(&fld).unwrap();
+                    let fld_type = low.structs[&sid][&fld];
 
                     // Create temp operand
                     let op = lower_exp(low, rval);
@@ -370,7 +372,7 @@ fn lower_stmt(low: &mut Lower, stmt: &Stmt, loop_info: Option<(lir::Id, lir::Id)
                     low.release(&[dst, sid, fld]);
 
                     low.emit_inst(Inst::Store { dst: elp, op });
-                    low.release(&[elp]);
+                    low.release(&[elp, op]);
 
                     elp
                 }
@@ -378,13 +380,14 @@ fn lower_stmt(low: &mut Lower, stmt: &Stmt, loop_info: Option<(lir::Id, lir::Id)
         }
         Stmt::Call(func) => {
             let callee = lower_exp(low, &func.callee);
-            let args = func.args.iter().map(|arg| lower_exp(low, arg)).collect();
+            let args: Vec<_> = func.args.iter().map(|arg| lower_exp(low, arg)).collect();
 
             low.emit_inst(Inst::Call {
                 lhs: None,
                 callee,
-                args,
+                args: args.clone(),
             });
+            low.release(&args);
 
             callee
         }
@@ -569,11 +572,12 @@ fn lower_exp(low: &mut Lower, e: &Exp) -> lir::Id {
                     while src_type.is_ptr() {
                         src_type = src_type.deref_ty().unwrap();
                     }
+
                     let sid = id(&src_type.struct_id().unwrap());
 
                     // Get field id and type
                     let fld = id(field);
-                    let fld_type = *low.structs.get(&sid).unwrap().get(&fld).unwrap();
+                    let fld_type = low.structs[&sid][&fld];
 
                     // Get element pointer
                     let elp_type = Type::ptr_ty(fld_type);
@@ -673,7 +677,7 @@ fn lower_exp(low: &mut Lower, e: &Exp) -> lir::Id {
         }
         ast::ExpI::Call(func) => {
             let callee = lower_exp(low, &func.callee);
-            let args = func.args.iter().map(|arg| lower_exp(low, arg)).collect();
+            let args: Vec<_> = func.args.iter().map(|arg| lower_exp(low, arg)).collect();
 
             // Contains return value of function call
             let mut rettyp = low.type_of(&callee);
@@ -691,8 +695,9 @@ fn lower_exp(low: &mut Lower, e: &Exp) -> lir::Id {
             low.emit_inst(Inst::Call {
                 lhs: Some(lhs),
                 callee,
-                args,
+                args: args.clone(),
             });
+            low.release(&args);
 
             lhs
         }

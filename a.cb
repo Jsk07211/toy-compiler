@@ -1,0 +1,43 @@
+// Docker command: sudo docker run -it -v /Users/jazku/Desktop/414/cflat-Jsk07211:/home/ubuntu/cflat:z cs414
+// Run using cmd: cargo run --bin cflat -- -o asm a.cb > a.s
+// Run using cmd: cargo run --bin cflat -- -o lir a.cb > a.lir
+// Run using cmd: cargo run --bin vm -- a.lir
+
+// TO RUN MY ASM
+// cargo run --bin cflat -- -o asm a.cb > a.s
+// riscv64-unknown-linux-gnu-gcc -g -fPIC runtime/cflat_lib_riscv.c a.s -o a
+// qemu-riscv64 ./a ; echo "the exit code is $?"
+
+// TO RUN PROF'S ASM
+// riscv64-unknown-linux-gnu-gcc -g -fPIC runtime/cflat_lib_riscv.c b.s -o b
+// qemu-riscv64 ./b ; echo "the exit code is $?"
+
+extern print_num: (int) -> int;
+
+fn foo(a: int, b: int, c: int, d: int, e: int, f: int, g: int, h: int, i: int) -> int {
+  a = a * 10 + b;
+  a = a * 10 + c;
+  a = a * 10 + d;
+  a = a * 10 + e;
+  a = a * 10 + f;
+  a = a * 10 + g;
+  a = a * 10 + h;
+  a = a + i;
+  print_num(a);
+  print_num(b);
+  print_num(c);
+  print_num(d);
+  print_num(e);
+  print_num(f);
+  print_num(g);
+  print_num(h);
+  print_num(i);
+  return a;
+}
+
+fn main() -> int {
+  let x: int, y: int;
+  x = foo(1,3,5,7,2,4,6,8,7);
+  x = x - (x / 107) * 107;
+  return x;
+}

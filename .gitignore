@@ -20,3 +20,4 @@ Cargo.lock
 
 # zip file generated for gradescope
 submission.zip
+.DS_Store
