@@ -706,29 +706,23 @@ impl CodeGen {
                 target: JumpTarget::Global(id(".invalid_array_length")),
             });
 
-            // 2. tmp3 = num_elems * WORD_SIZE
-            self.emit(Instruction::ArithI {
-                op: ArithOp::Sll,
-                dst: TMPR0,
-                lhs: num_elems,
-                rhs: 3,
-            });
-            // t0 = num_elems + WORD_SIZE
+            // 2. t0 = num_elems + header (in terms of word_size)
             self.emit(Instruction::ArithI {
                 op: ArithOp::Add,
                 dst: TMPR0,
-                lhs: TMPR0,
-                rhs: WORD_SIZE,
+                lhs: num_elems,
+                rhs: 1,
             });
         } else {
-            // t0 = 2 * WORD_SIZE
+            // t0 = size + header (in terms of word_size)
+            let size = self.size_of(typ) / WORD_SIZE;
             self.emit(Instruction::Li {
                 dst: TMPR0,
-                imm: 2 * WORD_SIZE as i64,
+                imm: 1 + size as i64,
             })
         }
 
-        // // Emit the call
+        // Emit the call to extern C function
         self.emit_call(Some(lhs), Instruction::call(id(ALLOC_FN)), vec![Reg(TMPR0)]);
 
         // 3. store header -> lhs
