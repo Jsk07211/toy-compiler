@@ -204,6 +204,39 @@ impl CodeGen {
             self.locals.insert(local, Reg(dst));
         }
 
+        // 1. Count total number of pointer types in f.locals and f.prms
+        let n_ptrs = f.locals().iter().filter(|(_, typ)| typ.is_ptr()).count()
+            + f.prms().iter().filter(|(_, typ)| typ.is_ptr()).count();
+        // li t3, n_ptrs
+        self.emit(Instruction::Li {
+            dst: TMPR3,
+            imm: n_ptrs as i64,
+        });
+        // ld t3, -24(fp)
+        self.emit(Instruction::Ld {
+            dst: TMPR3,
+            src: Mem(Physical(Fp), -24),
+        });
+
+        // 2. Get locals to save (convert names -> locations with lookup)
+        let mut ptrs = f
+            .locals()
+            .iter()
+            .filter(|(_, typ)| typ.is_ptr())
+            .map(|(r, _)| self.get_loc(r))
+            .collect::<Vec<_>>();
+        // 3. Get prms to save (convert names -> locations with lookup)
+        ptrs.extend(
+            f.prms()
+                .iter()
+                .filter(|(_, typ)| typ.is_ptr())
+                .map(|(r, _)| self.get_loc(r))
+                .collect::<Vec<_>>(),
+        );
+        // 4. Emit call to gc
+        // FIXME: Whoops ptrs is getting moved to arg regs instead of to stack
+        self.emit_call(None, Instruction::call(id(GC_INIT_FN)), ptrs);
+
         let mut basic_blocks: Map<Id, BasicBlock<InfiniteRegister>> = f
             .body
             .iter()
@@ -591,14 +624,14 @@ impl CodeGen {
         let call_clobbered = self.param_registers.len() as i32;
         let overflow_args = 0.max(-8 + args.len() as i32);
         // caller-saved regs (caller arg regs) + overflow regs (callee arg > 8)
-        let mut new = (call_clobbered + overflow_args) * WORD_SIZE;
-
-        // Ensure alignment to 16 bytes
-        if new % (2 * WORD_SIZE) == WORD_SIZE {
-            new += WORD_SIZE;
-        }
+        let new = (call_clobbered + overflow_args) * WORD_SIZE;
 
         self.max_stack_space_for_calls = self.max_stack_space_for_calls.max(new);
+
+        // Ensure alignment to 16 bytes
+        if self.max_stack_space_for_calls % (2 * WORD_SIZE) == WORD_SIZE {
+            self.max_stack_space_for_calls += WORD_SIZE;
+        }
 
         // 2. save caller-save registers (except temporary registers) these are
         //    all the parameters (a-type registers) that are in use.

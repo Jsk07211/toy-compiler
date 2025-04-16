@@ -31,8 +31,6 @@ void _cflat_zero_words(void *start, int64_t num_words) {
 void *_cflat_alloc(size_t num_words) {
   void *p = malloc(num_words * WORDSIZE);
 
-  printf("allocating %ld words\n", num_words);
-
   if (p == NULL) {
     _cflat_panic("error: out of memory.");
   }
