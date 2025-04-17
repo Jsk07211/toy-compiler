@@ -21,7 +21,7 @@ use super::*;
 use crate::{middle::lir, types::TypeI};
 
 use lir::{id, Id};
-use std::mem;
+use std::{fmt::format, mem};
 
 use PhysicalRegister::*;
 
@@ -190,62 +190,55 @@ impl CodeGen {
         // CodeGen struct definition for that).
 
         // generate and append zero initialization code for the prologue:
+        // 1. Get ptr/arr type locals to track (excluding inner ptrs)
+        let mut count = 0;
+
+        // Allocate space for gc info
+        self.stack_space += WORD_SIZE;
+
         for (&local, _) in f.locals().iter() {
             let dst = self.fresh_reg();
             prologue.push(Instruction::mov(dst, Physical(Zero)));
             self.locals.insert(local, Reg(dst));
         }
 
-        // 1. Get ptr/arr type locals to track (excluding inner ptrs)
-        let count = 0;
-        // let mut gc_tracked = f
-        //     .locals()
-        //     .iter()
-        //     .filter(|(id, typ)| typ.deref_ty().is_some() && !id.starts_with("_inner_"))
-        //     .map(|(id, _)| {
+        // for (id, typ) in f.prms() {
+        //     if typ.deref_ty().is_some() && !id.starts_with("_inner") {
+        //         // if typ.deref_ty().is_some() {
+        //         // gc-tracked prm
         //         count += 1;
         //         self.stack_space += WORD_SIZE;
-        //         let dst = MemoryL(Mem(Physical(Fp), -self.stack_space));
-        //         self.locals.insert(*id, dst);
-        //         dst
-        //     })
-        //     .collect::<Vec<_>>();
-
-        // Allocate space for gc info
-        self.stack_space += WORD_SIZE;
-
-        // 2. Get ptr/arr type prms to track
-        // gc_tracked.extend(
-        //     f.prms()
-        //         .iter()
-        //         .filter(|(_, typ)| typ.deref_ty().is_some())
-        //         .map(|(id, _)| {
-        //             self.stack_space += WORD_SIZE;
-        //             count += 1;
-        //             let dst = MemoryL(Mem(Physical(Fp), -self.stack_space));
-        //             self.locals.insert(*id, dst);
-        //             dst
-        //         })
-        //         .collect::<Vec<_>>(),
-        // );
-
-        // for &tracked in gc_tracked.iter() {
-        //     prologue.push(Instruction::Sd { dst: self.get_loc(tracked), src: Physical(Zero) });
-        //     self.locals.insert(*tracked, Reg(dst));
+        //         let mem = Mem(Physical(Fp), -self.stack_space);
+        //         if let Reg(src) = self.get_loc(id) {
+        //             prologue.push(Instruction::Sd { dst: mem, src });
+        //         }
+        //         self.locals.insert(*id, MemoryL(mem));
+        //     }
         // }
 
-        // Init registers and relevant stack locations to zero
-        // for local in f.locals().keys() {
-        //     if self.locals.contains_key(local) {
-        //         if let MemoryL(dst) = self.get_loc(local) {
-        //             // gc tracked variables
-        //             prologue.push(Instruction::Sd { dst, src: Physical(Zero) });
-        //         }
+        // for (id, typ) in f.locals() {
+        //     let dst = if typ.deref_ty().is_some() && !id.starts_with("_inner") {
+        //         // let dst = if typ.deref_ty().is_some() {
+        //         // gc-tracked local
+        //         count += 1;
+        //         self.stack_space += WORD_SIZE;
+        //         let mem = Mem(Physical(Fp), -self.stack_space);
+        //         prologue.push(Instruction::Sd {
+        //             dst: mem,
+        //             src: Physical(Zero),
+        //         });
+        //         MemoryL(mem)
         //     } else {
-        //         let dst = self.fresh_reg();
-        //         prologue.push(Instruction::mov(dst, Physical(Zero)));
-        //         self.locals.insert(*local, Reg(dst));
-        //     }
+        //         let reg = self.fresh_reg();
+        //         prologue.push(Instruction::mov(reg, Physical(Zero)));
+        //         Reg(reg)
+        //     };
+
+        //     prologue.push(Instruction::Comment(format(format_args!(
+        //         "{id:?}: {dst:?}"
+        //     ))));
+
+        //     self.locals.insert(*id, dst);
         // }
 
         // li src, n_ptrs
@@ -794,7 +787,11 @@ impl CodeGen {
 
         // 3. store header -> lhs
         let header = self.compute_obj_hdr(num_elems.is_some(), *typ);
-        let lhs_loc = self.read_to_register(lhs, TMPR0);
+        let lhs_loc = self.read_to_register(lhs, TMPR1);
+
+        self.emit(Instruction::Comment(format(format_args!(
+            "{lhs:?}, {lhs_loc}"
+        ))));
 
         if let Some(num_elems) = num_elems {
             self.emit(Instruction::ArithI {
@@ -805,12 +802,12 @@ impl CodeGen {
             });
         }
 
-        self.emit_const(Reg(TMPR1), header);
-        self.emit(Instruction::Arith {
+        // FIXME: Header may have to be an li
+        self.emit(Instruction::ArithI {
             op: ArithOp::Add,
             dst: TMPR0,
             lhs: TMPR0,
-            rhs: TMPR1,
+            rhs: header as i32,
         });
 
         self.emit(Instruction::Sd {
