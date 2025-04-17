@@ -122,9 +122,7 @@ impl CodeGen {
                     fields
                         .iter()
                         .enumerate()
-                        .map(|(i, (&id, typ))| {
-                            (id, ((i * 8) as i32, typ.is_ptr() || typ.is_array()))
-                        })
+                        .map(|(i, (&id, typ))| (id, ((i * 8) as i32, typ.deref_ty().is_some())))
                         .collect(),
                 )
             })
@@ -190,52 +188,88 @@ impl CodeGen {
         // physical).  instruction selection should not use any additional stack
         // space (except for calls, which is calculated separately; see the
         // CodeGen struct definition for that).
-        assert_eq!(self.stack_space, 2 * WORD_SIZE);
 
         // generate and append zero initialization code for the prologue:
-        //
-        // 1. initialize all virtual registers to 0 (physical registers are
-        // already guaranteed to be initialized).
-        //
-        // 2. Only when we are adding GC support: move parameters to the stack.
         for (&local, _) in f.locals().iter() {
             let dst = self.fresh_reg();
             prologue.push(Instruction::mov(dst, Physical(Zero)));
             self.locals.insert(local, Reg(dst));
         }
 
-        // 1. Count total number of pointer types in f.locals and f.prms
-        let n_ptrs = f.locals().iter().filter(|(_, typ)| typ.is_ptr()).count()
-            + f.prms().iter().filter(|(_, typ)| typ.is_ptr()).count();
-        // li t3, n_ptrs
-        self.emit(Instruction::Li {
-            dst: TMPR3,
-            imm: n_ptrs as i64,
-        });
-        // ld t3, -24(fp)
-        self.emit(Instruction::Ld {
-            dst: TMPR3,
-            src: Mem(Physical(Fp), -24),
+        // 1. Get ptr/arr type locals to track (excluding inner ptrs)
+        let count = 0;
+        // let mut gc_tracked = f
+        //     .locals()
+        //     .iter()
+        //     .filter(|(id, typ)| typ.deref_ty().is_some() && !id.starts_with("_inner_"))
+        //     .map(|(id, _)| {
+        //         count += 1;
+        //         self.stack_space += WORD_SIZE;
+        //         let dst = MemoryL(Mem(Physical(Fp), -self.stack_space));
+        //         self.locals.insert(*id, dst);
+        //         dst
+        //     })
+        //     .collect::<Vec<_>>();
+
+        // Allocate space for gc info
+        self.stack_space += WORD_SIZE;
+
+        // 2. Get ptr/arr type prms to track
+        // gc_tracked.extend(
+        //     f.prms()
+        //         .iter()
+        //         .filter(|(_, typ)| typ.deref_ty().is_some())
+        //         .map(|(id, _)| {
+        //             self.stack_space += WORD_SIZE;
+        //             count += 1;
+        //             let dst = MemoryL(Mem(Physical(Fp), -self.stack_space));
+        //             self.locals.insert(*id, dst);
+        //             dst
+        //         })
+        //         .collect::<Vec<_>>(),
+        // );
+
+        // for &tracked in gc_tracked.iter() {
+        //     prologue.push(Instruction::Sd { dst: self.get_loc(tracked), src: Physical(Zero) });
+        //     self.locals.insert(*tracked, Reg(dst));
+        // }
+
+        // Init registers and relevant stack locations to zero
+        // for local in f.locals().keys() {
+        //     if self.locals.contains_key(local) {
+        //         if let MemoryL(dst) = self.get_loc(local) {
+        //             // gc tracked variables
+        //             prologue.push(Instruction::Sd { dst, src: Physical(Zero) });
+        //         }
+        //     } else {
+        //         let dst = self.fresh_reg();
+        //         prologue.push(Instruction::mov(dst, Physical(Zero)));
+        //         self.locals.insert(*local, Reg(dst));
+        //     }
+        // }
+
+        // li src, n_ptrs
+        let src = if count == 0 {
+            Physical(Zero)
+        } else {
+            self.emit(Instruction::Li {
+                dst: TMPR3,
+                imm: count,
+            });
+
+            TMPR3
+        };
+        // sd src, -24(fp)
+        self.emit(Instruction::Sd {
+            dst: Mem(Physical(Fp), -24),
+            src,
         });
 
-        // 2. Get locals to save (convert names -> locations with lookup)
-        let mut ptrs = f
-            .locals()
-            .iter()
-            .filter(|(_, typ)| typ.is_ptr())
-            .map(|(r, _)| self.get_loc(r))
-            .collect::<Vec<_>>();
-        // 3. Get prms to save (convert names -> locations with lookup)
-        ptrs.extend(
-            f.prms()
-                .iter()
-                .filter(|(_, typ)| typ.is_ptr())
-                .map(|(r, _)| self.get_loc(r))
-                .collect::<Vec<_>>(),
-        );
-        // 4. Emit call to gc
-        // FIXME: Whoops ptrs is getting moved to arg regs instead of to stack
-        self.emit_call(None, Instruction::call(id(GC_INIT_FN)), ptrs);
+        // 5. Emit call to gc
+        if f.name == id("main") {
+            // Main has no parameters to save
+            self.emit(Instruction::call(id(GC_INIT_FN)));
+        }
 
         let mut basic_blocks: Map<Id, BasicBlock<InfiniteRegister>> = f
             .body
@@ -657,8 +691,8 @@ impl CodeGen {
                 // Eg. -8 to -16: Ra, -16 to -24: Sp, -24 to -32: FIRST LOCAL
                 // self.locals acts as a stack that keeps track of position
                 // let offset = pos_in_local + 24
-                let pos = self.locals.iter().position(|(_, loc)| loc == arg).unwrap() as i32;
-                let mut offset = (3 + pos) * WORD_SIZE;
+                let pos = 1 + self.locals.iter().position(|(_, loc)| loc == arg).unwrap() as i32;
+                let mut offset = self.stack_space + (pos * WORD_SIZE);
 
                 self.emit(Instruction::Ld {
                     dst: TMPR3,
@@ -938,11 +972,11 @@ impl CodeGen {
         hdr.set_bit(1, is_array); // hdr[1] indicates if object is an array
 
         if is_array {
-            hdr.set_bit(2, typ.is_ptr() || typ.is_array()); // whether array elements are pointers/arrays
+            hdr.set_bit(2, typ.deref_ty().is_some()); // whether array elements are pointers/arrays
             hdr.set_bits(3..63, 0); // for arrays, this function sets the bits for the number of elements to 0
         } else if typ.is_not_struct_typ() {
             hdr.set_bits(2..7, 1); // hdr[2:7] for n_fields, treat primitives as single-word structs
-            hdr.set_bit(8, typ.is_ptr() || typ.is_array()); // hdr[8] corresponds to first field, indicates if only field is ptr/array
+            hdr.set_bit(8, typ.deref_ty().is_some()); // hdr[8] corresponds to first field, indicates if only field is ptr/array
         } else {
             // Get fields
             let sid = &id(&typ.struct_id().unwrap());
