@@ -21,7 +21,7 @@ use super::*;
 use crate::{middle::lir, types::TypeI};
 
 use lir::{id, Id};
-use std::{fmt::format, mem};
+use std::mem;
 
 use PhysicalRegister::*;
 
@@ -191,55 +191,51 @@ impl CodeGen {
 
         // generate and append zero initialization code for the prologue:
         // 1. Get ptr/arr type locals to track (excluding inner ptrs)
-        let mut count = 0;
-
         // Allocate space for gc info
         self.stack_space += WORD_SIZE;
 
-        for (&local, _) in f.locals().iter() {
+        for &local in f.locals().keys() {
             let dst = self.fresh_reg();
             prologue.push(Instruction::mov(dst, Physical(Zero)));
             self.locals.insert(local, Reg(dst));
         }
 
-        // for (id, typ) in f.prms() {
-        //     if typ.deref_ty().is_some() && !id.starts_with("_inner") {
-        //         // if typ.deref_ty().is_some() {
-        //         // gc-tracked prm
-        //         count += 1;
-        //         self.stack_space += WORD_SIZE;
-        //         let mem = Mem(Physical(Fp), -self.stack_space);
-        //         if let Reg(src) = self.get_loc(id) {
-        //             prologue.push(Instruction::Sd { dst: mem, src });
-        //         }
-        //         self.locals.insert(*id, MemoryL(mem));
-        //     }
-        // }
+        for (id, typ) in f.prms() {
+            if typ.deref_ty().is_some_and(|elem_typ| !elem_typ.is_fn_typ())
+                && !id.starts_with("_inner")
+            {
+                // gc-tracked prm
+                self.stack_space += WORD_SIZE;
+                let mem = Mem(Physical(Fp), -self.stack_space);
+                if let Reg(src) = self.get_loc(id) {
+                    prologue.push(Instruction::Sd { dst: mem, src });
+                }
+                self.locals.insert(*id, MemoryL(mem));
+            }
+        }
 
-        // for (id, typ) in f.locals() {
-        //     let dst = if typ.deref_ty().is_some() && !id.starts_with("_inner") {
-        //         // let dst = if typ.deref_ty().is_some() {
-        //         // gc-tracked local
-        //         count += 1;
-        //         self.stack_space += WORD_SIZE;
-        //         let mem = Mem(Physical(Fp), -self.stack_space);
-        //         prologue.push(Instruction::Sd {
-        //             dst: mem,
-        //             src: Physical(Zero),
-        //         });
-        //         MemoryL(mem)
-        //     } else {
-        //         let reg = self.fresh_reg();
-        //         prologue.push(Instruction::mov(reg, Physical(Zero)));
-        //         Reg(reg)
-        //     };
+        for (id, typ) in f.locals() {
+            let dst = if typ.deref_ty().is_some_and(|elem_typ| !elem_typ.is_fn_typ())
+                && !id.starts_with("_inner")
+            {
+                // gc-tracked local
+                self.stack_space += WORD_SIZE;
+                let mem = Mem(Physical(Fp), -self.stack_space);
+                prologue.push(Instruction::Sd {
+                    dst: mem,
+                    src: Physical(Zero),
+                });
+                MemoryL(mem)
+            } else {
+                let reg = self.fresh_reg();
+                prologue.push(Instruction::mov(reg, Physical(Zero)));
+                Reg(reg)
+            };
 
-        //     prologue.push(Instruction::Comment(format(format_args!(
-        //         "{id:?}: {dst:?}"
-        //     ))));
+            self.locals.insert(*id, dst);
+        }
 
-        //     self.locals.insert(*id, dst);
-        // }
+        let count = (self.stack_space - (3 * WORD_SIZE)) / WORD_SIZE;
 
         // li src, n_ptrs
         let src = if count == 0 {
@@ -247,7 +243,7 @@ impl CodeGen {
         } else {
             self.emit(Instruction::Li {
                 dst: TMPR3,
-                imm: count,
+                imm: count as i64,
             });
 
             TMPR3
@@ -326,7 +322,7 @@ impl CodeGen {
 
         match insn {
             AllocArray { lhs, amt, typ } => {
-                let num_elems = self.read_to_register(amt, TMPR0);
+                let num_elems = self.read_to_register(amt, TMPR3);
                 self.emit_alloc(lhs, Some(num_elems), typ);
             }
             AllocSingle { lhs, typ } => {
@@ -644,16 +640,18 @@ impl CodeGen {
     ) {
         let return_loc = lhs.map(|x| self.get_loc(x));
         // pre-call sequence:
-
         // 1. calculate the needed stack space and update the
         //    maximum stack space needed for calls. The stack needs to be
         //    aligned at a 16-byte (2-word) boundary.
-        let call_clobbered = self.param_registers.len() as i32;
-        let overflow_args = 0.max(-8 + args.len() as i32);
-        // caller-saved regs (caller arg regs) + overflow regs (callee arg > 8)
-        let new = (call_clobbered + overflow_args) * WORD_SIZE;
 
-        self.max_stack_space_for_calls = self.max_stack_space_for_calls.max(new);
+        // Argument registers used by caller function
+        let caller_saved = self.param_registers.len() as i32;
+        // Callee function arguments that need to be saved to the stack
+        let overflow_args = 0.max(-8 + args.len() as i32);
+
+        self.max_stack_space_for_calls = self
+            .max_stack_space_for_calls
+            .max((caller_saved + overflow_args) * WORD_SIZE);
 
         // Ensure alignment to 16 bytes
         if self.max_stack_space_for_calls % (2 * WORD_SIZE) == WORD_SIZE {
@@ -667,7 +665,7 @@ impl CodeGen {
             .iter()
             .enumerate()
             .map(|(i, prm_reg)| Instruction::Sd {
-                dst: Mem(Physical(Sp), WORD_SIZE * i as i32),
+                dst: Mem(Physical(Sp), WORD_SIZE * (overflow_args + i as i32)),
                 src: *prm_reg,
             })
             .collect();
@@ -681,23 +679,7 @@ impl CodeGen {
             if i < 8 {
                 self.emit_copy(Reg(ARG_REGISTERS[i]), *arg);
             } else {
-                // Eg. -8 to -16: Ra, -16 to -24: Sp, -24 to -32: FIRST LOCAL
-                // self.locals acts as a stack that keeps track of position
-                // let offset = pos_in_local + 24
-                let pos = 1 + self.locals.iter().position(|(_, loc)| loc == arg).unwrap() as i32;
-                let mut offset = self.stack_space + (pos * WORD_SIZE);
-
-                self.emit(Instruction::Ld {
-                    dst: TMPR3,
-                    src: Mem(Physical(Fp), -offset),
-                });
-
-                offset = WORD_SIZE * (-8 + i as i32);
-
-                self.emit(Instruction::Sd {
-                    dst: Mem(Physical(Sp), offset),
-                    src: TMPR3,
-                });
+                self.emit_copy(MemoryL(Mem(Physical(Sp), WORD_SIZE * (i - 8) as i32)), *arg);
             }
         }
 
@@ -705,18 +687,15 @@ impl CodeGen {
         self.emit(call_insn);
 
         // post-return sequence:
-        let loc = if let Some(loc) = return_loc {
-            // 1. save the return value from a0 to lhs.
+        // 1. save the return value from a0 to lhs.
+        if let Some(loc) = return_loc {
             self.emit_copy(loc, Reg(ARG_REGISTERS[0]));
-            Some(loc)
-        } else {
-            None
-        };
+        }
 
         // 2. restore parameter & caller-save registers, except the lhs
         let mut insns = vec![];
         for (i, prm_reg) in self.param_registers.iter().enumerate() {
-            if loc.is_some() && Reg(*prm_reg) == loc.unwrap() {
+            if return_loc.is_some() && Reg(*prm_reg) == return_loc.unwrap() {
                 continue;
             }
 
@@ -733,14 +712,13 @@ impl CodeGen {
         }
     }
 
-    // Emit code for a memory allocation.
+    // Emit code for a memory allocation. t0 is used to store num_elems
     //
     // - `num_elems` is Some(..) if we are allocating an array.
     // - it is `None` if we are allocating a singleton.
     fn emit_alloc(&mut self, lhs: &Id, num_elems: Option<InfiniteRegister>, typ: &lir::Type) {
         // When allocating memory, we also need to allocate the space for the
         // array/object header and initialize it:
-        //
         if let Some(num_elems) = num_elems {
             // 1. For array allocations only:
             //    - check if the array length is valid (positive, <= max array length).
@@ -766,7 +744,7 @@ impl CodeGen {
                 target: JumpTarget::Global(id(".invalid_array_length")),
             });
 
-            // 2. t0 = num_elems + header (in terms of word_size)
+            // t0 = num_elems + header (in terms of word_size)
             self.emit(Instruction::ArithI {
                 op: ArithOp::Add,
                 dst: TMPR0,
@@ -784,44 +762,19 @@ impl CodeGen {
 
         // Emit the call to extern C function
         self.emit_call(Some(lhs), Instruction::call(id(ALLOC_FN)), vec![Reg(TMPR0)]);
-
         // 3. store header -> lhs
         let header = self.compute_obj_hdr(num_elems.is_some(), *typ);
-        let lhs_loc = self.read_to_register(lhs, TMPR1);
+        let _lhs_loc = self.get_loc(lhs);
 
-        self.emit(Instruction::Comment(format(format_args!(
-            "{lhs:?}, {lhs_loc}"
-        ))));
+        self.emit_const(Reg(TMPR3), header);
 
-        if let Some(num_elems) = num_elems {
-            self.emit(Instruction::ArithI {
-                op: ArithOp::Sll,
-                dst: TMPR0,
-                lhs: num_elems,
-                rhs: 3,
-            });
-        }
+        // if let Some(num_elems) = num_elems {
 
-        // FIXME: Header may have to be an li
-        self.emit(Instruction::ArithI {
-            op: ArithOp::Add,
-            dst: TMPR0,
-            lhs: TMPR0,
-            rhs: header as i32,
-        });
+        // } else {
 
-        self.emit(Instruction::Sd {
-            dst: Mem(lhs_loc, 0),
-            src: TMPR0,
-        });
+        // }
 
         // 4. make lhs point to the start of the first element's data.
-        self.emit(Instruction::ArithI {
-            op: ArithOp::Add,
-            dst: lhs_loc,
-            lhs: lhs_loc,
-            rhs: 8,
-        });
 
         // After the execution of this instruction, the memory should look like:
         //
@@ -841,6 +794,8 @@ impl CodeGen {
         // to generate code that writes the number of elements to the header
         // too. `compute_obj_hdr` does not do that because the array length is
         // unknown at compile time.
+
+        todo!()
     }
 
     /// Return the size of given type in terms of bytes.
