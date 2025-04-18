@@ -21,7 +21,7 @@ use super::*;
 use crate::{middle::lir, types::TypeI};
 
 use lir::{id, Id};
-use std::mem;
+use std::{fmt::format, mem};
 
 use PhysicalRegister::*;
 
@@ -175,6 +175,10 @@ impl CodeGen {
                 MemoryL(Mem(Physical(Fp), offset))
             };
 
+            self.emit(Instruction::Comment(format(format_args!(
+                "id: {prm:?}, loc: {dst:?}"
+            ))));
+
             self.locals.insert(*prm, dst);
         }
 
@@ -194,12 +198,6 @@ impl CodeGen {
         // Allocate space for gc info
         self.stack_space += WORD_SIZE;
 
-        for &local in f.locals().keys() {
-            let dst = self.fresh_reg();
-            prologue.push(Instruction::mov(dst, Physical(Zero)));
-            self.locals.insert(local, Reg(dst));
-        }
-
         for (id, typ) in f.prms() {
             if typ.deref_ty().is_some_and(|elem_typ| !elem_typ.is_fn_typ())
                 && !id.starts_with("_inner")
@@ -207,6 +205,9 @@ impl CodeGen {
                 // gc-tracked prm
                 self.stack_space += WORD_SIZE;
                 let mem = Mem(Physical(Fp), -self.stack_space);
+                prologue.push(Instruction::Comment(format(format_args!(
+                    "id: {id:?}, loc: {mem:?}"
+                ))));
                 if let Reg(src) = self.get_loc(id) {
                     prologue.push(Instruction::Sd { dst: mem, src });
                 }
@@ -221,6 +222,9 @@ impl CodeGen {
                 // gc-tracked local
                 self.stack_space += WORD_SIZE;
                 let mem = Mem(Physical(Fp), -self.stack_space);
+                prologue.push(Instruction::Comment(format(format_args!(
+                    "id: {id:?}, loc: {mem:?}"
+                ))));
                 prologue.push(Instruction::Sd {
                     dst: mem,
                     src: Physical(Zero),
@@ -253,6 +257,10 @@ impl CodeGen {
             dst: Mem(Physical(Fp), -24),
             src,
         });
+
+        if self.stack_space % (WORD_SIZE * 2) == WORD_SIZE {
+            self.stack_space += WORD_SIZE;
+        }
 
         // 5. Emit call to gc
         if f.name == id("main") {
@@ -689,6 +697,9 @@ impl CodeGen {
         // post-return sequence:
         // 1. save the return value from a0 to lhs.
         if let Some(loc) = return_loc {
+            self.emit(Instruction::Comment(format(format_args!(
+                "LHS: {return_loc:?}"
+            ))));
             self.emit_copy(loc, Reg(ARG_REGISTERS[0]));
         }
 
@@ -760,21 +771,72 @@ impl CodeGen {
             })
         }
 
+        self.emit(Instruction::Comment(format(format_args!(
+            "lhs: {lhs:?}, sp: {:?}, max: {:?}",
+            self.stack_space, self.max_stack_space_for_calls
+        ))));
+
         // Emit the call to extern C function
         self.emit_call(Some(lhs), Instruction::call(id(ALLOC_FN)), vec![Reg(TMPR0)]);
+
+        // FIXME: Track lhs start
+        self.stack_space += WORD_SIZE;
+        let dst = MemoryL(Mem(Physical(Sp), -self.stack_space));
+        self.emit(Instruction::Comment(format(format_args!(
+            "dst: {dst:?}, lhs: {:?}, sp: {:?}, max: {:?}",
+            self.get_loc(lhs),
+            self.stack_space,
+            self.max_stack_space_for_calls
+        ))));
+        self.emit_copy(dst, self.get_loc(lhs));
+        self.locals.insert(*lhs, dst);
+
         // 3. store header -> lhs
         let header = self.compute_obj_hdr(num_elems.is_some(), *typ);
-        let _lhs_loc = self.get_loc(lhs);
+        let lhs_loc = self.get_loc(lhs);
 
         self.emit_const(Reg(TMPR3), header);
 
-        // if let Some(num_elems) = num_elems {
+        if let Some(num_elems) = num_elems {
+            self.emit(Instruction::ArithI {
+                op: ArithOp::Sll,
+                dst: TMPR0,
+                lhs: num_elems,
+                rhs: 3,
+            });
 
-        // } else {
+            self.emit(Instruction::Arith {
+                op: ArithOp::Or,
+                dst: TMPR3,
+                lhs: TMPR0,
+                rhs: TMPR3,
+            });
+        }
 
-        // }
+        if let MemoryL(pointee) = lhs_loc {
+            self.emit(Instruction::Sd {
+                dst: pointee,
+                src: TMPR3,
+            });
+        }
 
         // 4. make lhs point to the start of the first element's data.
+        if let MemoryL(mem) = lhs_loc {
+            self.emit(Instruction::Ld {
+                dst: TMPR0,
+                src: mem,
+            });
+            self.emit(Instruction::ArithI {
+                op: ArithOp::Add,
+                dst: TMPR0,
+                lhs: TMPR0,
+                rhs: 8,
+            });
+            self.emit(Instruction::Sd {
+                dst: mem,
+                src: TMPR0,
+            });
+        }
 
         // After the execution of this instruction, the memory should look like:
         //
@@ -794,8 +856,6 @@ impl CodeGen {
         // to generate code that writes the number of elements to the header
         // too. `compute_obj_hdr` does not do that because the array length is
         // unknown at compile time.
-
-        todo!()
     }
 
     /// Return the size of given type in terms of bytes.
@@ -823,8 +883,8 @@ impl CodeGen {
         match loc {
             MemoryL(src) => {
                 // ld tmp3, offset(src)
-                self.emit(Instruction::Ld { dst: TMPR0, src });
-                MemoryL(Mem(TMPR0, 0))
+                self.emit(Instruction::Ld { dst: TMPR3, src });
+                MemoryL(Mem(TMPR3, 0))
             }
             Reg(dst) => MemoryL(Mem(dst, 0)),
         }
