@@ -290,7 +290,7 @@ fn lower_stmt(low: &mut Lower, stmt: &Stmt, loop_info: Option<(lir::Id, lir::Id)
                     let rhs = lower_exp(low, rval);
 
                     low.emit_inst(Inst::Copy { lhs, rhs });
-                    low.release(&[rhs]);
+                    // low.release(&[rhs]);
 
                     lhs
                 }
@@ -519,7 +519,7 @@ fn lower_exp(low: &mut Lower, e: &Exp) -> lir::Id {
                 ast::Place::Deref(exp) => {
                     // Getting value of deref location
                     let src = lower_exp(low, exp);
-                    let typ = low.type_of(&src);
+                    let typ = low.type_of(&src).deref_ty().unwrap();
 
                     // Creating temp to store value at deref location
                     let lhs = low.fresh_non_inner(&typ);
