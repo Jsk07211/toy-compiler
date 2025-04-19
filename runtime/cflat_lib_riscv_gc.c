@@ -137,7 +137,14 @@ void scan_obj(header_t *header_ptr) {
          "an object in the gray set cannot be a forward pointer");
   assert(!header_ptr->is_array && "scan_obj cannot be called on arrays");
 
-  // todo
+  for (int i = 0; i < header_ptr->n_fields; i++) {
+    int mask = 0b1 << i;
+
+    if (header_ptr->field_ptr_bitset & mask) {
+      uintptr_t *slot = base_frame_ptr - 4 - i;
+      *slot = move(*slot);
+    }
+  }
 }
 
 // scans the elements of the given array, and moves them to the to-space.
@@ -145,8 +152,13 @@ void scan_array(header_t *header_ptr) {
   assert(!header_ptr->is_forward_ptr &&
          "an value in the gray set cannot be a forward pointer");
   assert(header_ptr->is_array && "scan_array cannot be called on a singleton");
-
-  // todo
+  
+  if (header_ptr->are_elements_ptrs) {
+    for (int i = 0; i < header_ptr->length; i++) {
+      uintptr_t *slot = base_frame_ptr - 4 - i;
+      *slot = move(*slot);
+    }
+  }
 }
 
 // the entry point for the garbage collector.  It takes the frame pointer of the
