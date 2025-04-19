@@ -141,8 +141,9 @@ void scan_obj(header_t *header_ptr) {
     int mask = 0b1 << i;
 
     if (header_ptr->field_ptr_bitset & mask) {
+      printf("index %d:\n", i);
       uintptr_t *slot = base_frame_ptr - 4 - i;
-      *slot = move(*slot);
+      slot = move((header_t *)slot);
     }
   }
 }
@@ -155,8 +156,9 @@ void scan_array(header_t *header_ptr) {
   
   if (header_ptr->are_elements_ptrs) {
     for (int i = 0; i < header_ptr->length; i++) {
+      printf("index %d:\n", i);
       uintptr_t *slot = base_frame_ptr - 4 - i;
-      *slot = move(*slot);
+      slot = move((header_t *)slot);
     }
   }
 }
@@ -226,4 +228,19 @@ int64_t read_num() {
   }
 
   return input;
+}
+
+int main() {
+  header_t *header = (header_t *)malloc(64);
+  // header->is_forward_ptr = 0;
+  // header->is_array = 1;
+  // header->are_elements_ptrs = 1;
+  // header->length = 10;
+
+  header->do_not_use = 0;
+  header->n_fields = 6;
+  header->field_ptr_bitset = 0b101101;
+
+  // scan_array(header);
+  scan_obj(header);
 }
