@@ -21,7 +21,7 @@ use super::*;
 use crate::{middle::lir, types::TypeI};
 
 use lir::{id, Id};
-use std::{fmt::format, mem};
+use std::mem;
 
 use PhysicalRegister::*;
 
@@ -175,10 +175,6 @@ impl CodeGen {
                 MemoryL(Mem(Physical(Fp), offset))
             };
 
-            // self.emit(Instruction::Comment(format(format_args!(
-            //     "id: {prm:?}, loc: {dst:?}"
-            // ))));
-
             self.locals.insert(*prm, dst);
         }
 
@@ -204,14 +200,17 @@ impl CodeGen {
             {
                 // gc-tracked prm
                 self.stack_space += WORD_SIZE;
-                let mem = Mem(Physical(Fp), -self.stack_space);
-                // prologue.push(Instruction::Comment(format(format_args!(
-                //     "id: {id:?}, loc: {mem:?}"
-                // ))));
-                if let Reg(src) = self.get_loc(id) {
-                    prologue.push(Instruction::Sd { dst: mem, src });
-                }
-                self.locals.insert(*id, MemoryL(mem));
+                let dst = Mem(Physical(Fp), -self.stack_space);
+                let src = match self.get_loc(id) {
+                    MemoryL(src) => {
+                        prologue.push(Instruction::Ld { dst: TMPR3, src });
+                        TMPR3
+                    }
+                    Reg(src) => src,
+                };
+                prologue.push(Instruction::Sd { dst, src });
+
+                self.locals.insert(*id, MemoryL(dst));
             }
         }
 
@@ -222,9 +221,6 @@ impl CodeGen {
                 // gc-tracked local
                 self.stack_space += WORD_SIZE;
                 let mem = Mem(Physical(Fp), -self.stack_space);
-                // prologue.push(Instruction::Comment(format(format_args!(
-                //     "id: {id:?}, loc: {mem:?}"
-                // ))));
                 prologue.push(Instruction::Sd {
                     dst: mem,
                     src: Physical(Zero),
@@ -697,9 +693,6 @@ impl CodeGen {
         // post-return sequence:
         // 1. save the return value from a0 to lhs.
         if let Some(loc) = return_loc {
-            // self.emit(Instruction::Comment(format(format_args!(
-            //     "LHS: {return_loc:?}"
-            // ))));
             self.emit_copy(loc, Reg(ARG_REGISTERS[0]));
         }
 
@@ -771,11 +764,6 @@ impl CodeGen {
             })
         }
 
-        // self.emit(Instruction::Comment(format(format_args!(
-        //     "lhs: {lhs:?}, sp: {:?}, max: {:?}",
-        //     self.stack_space, self.max_stack_space_for_calls
-        // ))));
-
         // Emit the call to extern C function
         self.emit_call(Some(lhs), Instruction::call(id(ALLOC_FN)), vec![Reg(TMPR0)]);
 
@@ -808,9 +796,6 @@ impl CodeGen {
             });
         }
 
-        // self.emit(Instruction::Comment(format(format_args!(
-        //     "lhs_loc: {lhs_loc:?}"
-        // ))));
         if let MemoryL(mem) = lhs_loc {
             self.emit(Instruction::Ld {
                 dst: TMPR0,

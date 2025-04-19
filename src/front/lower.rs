@@ -290,7 +290,7 @@ fn lower_stmt(low: &mut Lower, stmt: &Stmt, loop_info: Option<(lir::Id, lir::Id)
                     let rhs = lower_exp(low, rval);
 
                     low.emit_inst(Inst::Copy { lhs, rhs });
-                    // low.release(&[rhs]);
+                    low.release(&[rhs]);
 
                     lhs
                 }
