@@ -258,10 +258,6 @@ impl CodeGen {
             src,
         });
 
-        if self.stack_space % (WORD_SIZE * 2) == WORD_SIZE {
-            self.stack_space += WORD_SIZE;
-        }
-
         // 5. Emit call to gc
         if f.name == id("main") {
             // Main has no parameters to save
@@ -538,55 +534,59 @@ impl CodeGen {
                     TMPR3,
                 );
             }
-            Load { lhs, src } => match (self.get_loc(lhs), self.get_loc(src)) {
-                (Reg(dst), Reg(src)) => {
-                    self.emit(Instruction::Ld {
-                        dst,
-                        src: Mem(src, 0),
-                    });
+
+            Load { lhs, src } => {
+                // FIXME: Can probably use emit_to_loc
+                let lhs = self.get_loc(lhs);
+                let src_pointee = self.get_pointee(self.get_loc(src));
+
+                match (lhs, src_pointee) {
+                    (MemoryL(dst), MemoryL(src)) => {
+                        self.emit(Instruction::Ld { dst: TMPR3, src });
+                        self.emit(Instruction::Sd { dst, src: TMPR3 });
+                    }
+                    (MemoryL(dst), Reg(src)) => {
+                        self.emit(Instruction::Sd { dst, src });
+                    }
+                    (Reg(dst), MemoryL(src)) => {
+                        self.emit(Instruction::Ld { dst, src });
+                    }
+                    (Reg(dst), Reg(src)) => {
+                        self.emit(Instruction::Ld {
+                            dst,
+                            src: Mem(src, 0),
+                        });
+                    }
                 }
-                (MemoryL(dst), MemoryL(src)) => {
-                    self.emit(Instruction::Ld { dst: TMPR3, src });
-                    self.emit(Instruction::Sd { dst, src: TMPR3 });
+            }
+            Store { dst, op } => {
+                // FIXME: Can probably use emit_to_loc
+                let dst_pointee = self.get_pointee(self.get_loc(dst));
+                let op = self.get_loc(op);
+
+                match (dst_pointee, op) {
+                    (MemoryL(dst), MemoryL(src)) => {
+                        self.emit(Instruction::Ld { dst: TMPR3, src });
+                        self.emit(Instruction::Sd { dst, src: TMPR3 });
+                    }
+                    (MemoryL(dst), Reg(src)) => {
+                        self.emit(Instruction::Sd { dst, src });
+                    }
+                    (Reg(dst), MemoryL(src)) => {
+                        self.emit(Instruction::Ld { dst: TMPR3, src });
+                        self.emit(Instruction::Sd {
+                            dst: Mem(dst, 0),
+                            src: TMPR3,
+                        });
+                    }
+                    (Reg(dst), Reg(src)) => {
+                        self.emit(Instruction::Sd {
+                            dst: Mem(dst, 0),
+                            src,
+                        });
+                    }
                 }
-                (MemoryL(dst), Reg(src)) => {
-                    self.emit(Instruction::Ld {
-                        dst: TMPR3,
-                        src: Mem(src, 0),
-                    });
-                    self.emit(Instruction::Sd { dst, src: TMPR3 });
-                }
-                (Reg(dst), MemoryL(src)) => {
-                    self.emit(Instruction::Ld { dst: TMPR3, src });
-                    self.emit(Instruction::Sd {
-                        dst: Mem(dst, 0),
-                        src: TMPR3,
-                    });
-                }
-            },
-            Store { dst, op } => match (self.get_loc(dst), self.get_loc(op)) {
-                (Reg(dst), Reg(src)) => {
-                    self.emit(Instruction::Sd {
-                        dst: Mem(dst, 0),
-                        src,
-                    });
-                }
-                (MemoryL(dst), MemoryL(src)) => {
-                    self.emit(Instruction::Ld { dst: TMPR3, src });
-                    self.emit(Instruction::Sd { dst, src: TMPR3 });
-                }
-                (MemoryL(dst), Reg(src)) => {
-                    self.emit(Instruction::Sd { dst, src });
-                    self.emit(Instruction::Sd { dst, src: TMPR3 });
-                }
-                (Reg(dst), MemoryL(src)) => {
-                    self.emit(Instruction::Ld { dst: TMPR3, src });
-                    self.emit(Instruction::Sd {
-                        dst: Mem(dst, 0),
-                        src: TMPR3,
-                    });
-                }
-            },
+            }
         }
     }
 
@@ -771,56 +771,46 @@ impl CodeGen {
             })
         }
 
-        self.emit(Instruction::Comment(format(format_args!(
-            "lhs: {lhs:?}, sp: {:?}, max: {:?}",
-            self.stack_space, self.max_stack_space_for_calls
-        ))));
+        // self.emit(Instruction::Comment(format(format_args!(
+        //     "lhs: {lhs:?}, sp: {:?}, max: {:?}",
+        //     self.stack_space, self.max_stack_space_for_calls
+        // ))));
 
         // Emit the call to extern C function
         self.emit_call(Some(lhs), Instruction::call(id(ALLOC_FN)), vec![Reg(TMPR0)]);
-
-        // FIXME: Track lhs start
-        self.stack_space += WORD_SIZE;
-        let dst = MemoryL(Mem(Physical(Sp), -self.stack_space));
-        self.emit(Instruction::Comment(format(format_args!(
-            "dst: {dst:?}, lhs: {:?}, sp: {:?}, max: {:?}",
-            self.get_loc(lhs),
-            self.stack_space,
-            self.max_stack_space_for_calls
-        ))));
-        self.emit_copy(dst, self.get_loc(lhs));
-        self.locals.insert(*lhs, dst);
 
         // 3. store header -> lhs
         let header = self.compute_obj_hdr(num_elems.is_some(), *typ);
         let lhs_loc = self.get_loc(lhs);
 
-        self.emit_const(Reg(TMPR3), header);
+        self.emit_const(Reg(TMPR0), header);
 
+        // tmp3 = num_elems
         if let Some(num_elems) = num_elems {
             self.emit(Instruction::ArithI {
                 op: ArithOp::Sll,
-                dst: TMPR0,
+                dst: TMPR1,
                 lhs: num_elems,
                 rhs: 3,
             });
-
             self.emit(Instruction::Arith {
                 op: ArithOp::Or,
-                dst: TMPR3,
+                dst: TMPR0,
                 lhs: TMPR0,
                 rhs: TMPR3,
             });
         }
 
-        if let MemoryL(pointee) = lhs_loc {
+        if let MemoryL(pointee) = self.get_pointee(lhs_loc) {
             self.emit(Instruction::Sd {
                 dst: pointee,
-                src: TMPR3,
+                src: TMPR0,
             });
         }
 
-        // 4. make lhs point to the start of the first element's data.
+        self.emit(Instruction::Comment(format(format_args!(
+            "lhs_loc: {lhs_loc:?}"
+        ))));
         if let MemoryL(mem) = lhs_loc {
             self.emit(Instruction::Ld {
                 dst: TMPR0,
@@ -837,7 +827,6 @@ impl CodeGen {
                 src: TMPR0,
             });
         }
-
         // After the execution of this instruction, the memory should look like:
         //
         //        +--------+
@@ -881,10 +870,16 @@ impl CodeGen {
         loc: Location<InfiniteRegister>,
     ) -> Location<InfiniteRegister> {
         match loc {
-            MemoryL(src) => {
-                // ld tmp3, offset(src)
-                self.emit(Instruction::Ld { dst: TMPR3, src });
-                MemoryL(Mem(TMPR3, 0))
+            MemoryL(src) =>
+            // {
+            //     // ld tmp3, offset(src)
+            //     self.emit(Instruction::Ld { dst: TMPR3, src });
+            //     MemoryL(Mem(TMPR3, 0))
+            // }
+            {
+                let dst = self.fresh_reg();
+                self.emit(Instruction::Ld { dst, src });
+                MemoryL(Mem(dst, 0))
             }
             Reg(dst) => MemoryL(Mem(dst, 0)),
         }
