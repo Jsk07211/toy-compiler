@@ -122,9 +122,7 @@ impl CodeGen {
                     fields
                         .iter()
                         .enumerate()
-                        .map(|(i, (&id, typ))| {
-                            (id, ((i * 8) as i32, typ.is_ptr() || typ.is_array()))
-                        })
+                        .map(|(i, (&id, typ))| (id, ((i * 8) as i32, typ.deref_ty().is_some())))
                         .collect(),
                 )
             })
@@ -190,18 +188,76 @@ impl CodeGen {
         // physical).  instruction selection should not use any additional stack
         // space (except for calls, which is calculated separately; see the
         // CodeGen struct definition for that).
-        assert_eq!(self.stack_space, 2 * WORD_SIZE);
 
         // generate and append zero initialization code for the prologue:
-        //
-        // 1. initialize all virtual registers to 0 (physical registers are
-        // already guaranteed to be initialized).
-        //
-        // 2. Only when we are adding GC support: move parameters to the stack.
-        for (&local, _) in f.locals().iter() {
-            let dst = self.fresh_reg();
-            prologue.push(Instruction::mov(dst, Physical(Zero)));
-            self.locals.insert(local, Reg(dst));
+        // 1. Get ptr/arr type locals to track (excluding inner ptrs)
+        // Allocate space for gc info
+        self.stack_space += WORD_SIZE;
+
+        for (id, typ) in f.prms() {
+            if typ.deref_ty().is_some_and(|elem_typ| !elem_typ.is_fn_typ())
+                && !id.starts_with("_inner")
+            {
+                // gc-tracked prm
+                self.stack_space += WORD_SIZE;
+                let dst = Mem(Physical(Fp), -self.stack_space);
+                let src = match self.get_loc(id) {
+                    MemoryL(src) => {
+                        prologue.push(Instruction::Ld { dst: TMPR3, src });
+                        TMPR3
+                    }
+                    Reg(src) => src,
+                };
+                prologue.push(Instruction::Sd { dst, src });
+
+                self.locals.insert(*id, MemoryL(dst));
+            }
+        }
+
+        for (id, typ) in f.locals() {
+            let dst = if typ.deref_ty().is_some_and(|elem_typ| !elem_typ.is_fn_typ())
+                && !id.starts_with("_inner")
+            {
+                // gc-tracked local
+                self.stack_space += WORD_SIZE;
+                let mem = Mem(Physical(Fp), -self.stack_space);
+                prologue.push(Instruction::Sd {
+                    dst: mem,
+                    src: Physical(Zero),
+                });
+                MemoryL(mem)
+            } else {
+                let reg = self.fresh_reg();
+                prologue.push(Instruction::mov(reg, Physical(Zero)));
+                Reg(reg)
+            };
+
+            self.locals.insert(*id, dst);
+        }
+
+        let count = (self.stack_space - (3 * WORD_SIZE)) / WORD_SIZE;
+
+        // li src, n_ptrs
+        let src = if count == 0 {
+            Physical(Zero)
+        } else {
+            self.emit(Instruction::Li {
+                dst: TMPR3,
+                imm: count as i64,
+            });
+
+            TMPR3
+        };
+        // sd src, -24(fp)
+        self.emit(Instruction::Sd {
+            dst: Mem(Physical(Fp), -24),
+            src,
+        });
+
+        // 5. Emit call to gc
+        if f.name == id("main") {
+            // Main has no parameters to save
+            self.emit(Instruction::call(id(GC_INIT_FN)));
         }
 
         let mut basic_blocks: Map<Id, BasicBlock<InfiniteRegister>> = f
@@ -266,7 +322,7 @@ impl CodeGen {
 
         match insn {
             AllocArray { lhs, amt, typ } => {
-                let num_elems = self.read_to_register(amt, TMPR0);
+                let num_elems = self.read_to_register(amt, TMPR3);
                 self.emit_alloc(lhs, Some(num_elems), typ);
             }
             AllocSingle { lhs, typ } => {
@@ -474,55 +530,59 @@ impl CodeGen {
                     TMPR3,
                 );
             }
-            Load { lhs, src } => match (self.get_loc(lhs), self.get_loc(src)) {
-                (Reg(dst), Reg(src)) => {
-                    self.emit(Instruction::Ld {
-                        dst,
-                        src: Mem(src, 0),
-                    });
+
+            Load { lhs, src } => {
+                // FIXME: Can probably use emit_to_loc
+                let lhs = self.get_loc(lhs);
+                let src_pointee = self.get_pointee(self.get_loc(src));
+
+                match (lhs, src_pointee) {
+                    (MemoryL(dst), MemoryL(src)) => {
+                        self.emit(Instruction::Ld { dst: TMPR3, src });
+                        self.emit(Instruction::Sd { dst, src: TMPR3 });
+                    }
+                    (MemoryL(dst), Reg(src)) => {
+                        self.emit(Instruction::Sd { dst, src });
+                    }
+                    (Reg(dst), MemoryL(src)) => {
+                        self.emit(Instruction::Ld { dst, src });
+                    }
+                    (Reg(dst), Reg(src)) => {
+                        self.emit(Instruction::Ld {
+                            dst,
+                            src: Mem(src, 0),
+                        });
+                    }
                 }
-                (MemoryL(dst), MemoryL(src)) => {
-                    self.emit(Instruction::Ld { dst: TMPR3, src });
-                    self.emit(Instruction::Sd { dst, src: TMPR3 });
+            }
+            Store { dst, op } => {
+                // FIXME: Can probably use emit_to_loc
+                let dst_pointee = self.get_pointee(self.get_loc(dst));
+                let op = self.get_loc(op);
+
+                match (dst_pointee, op) {
+                    (MemoryL(dst), MemoryL(src)) => {
+                        self.emit(Instruction::Ld { dst: TMPR3, src });
+                        self.emit(Instruction::Sd { dst, src: TMPR3 });
+                    }
+                    (MemoryL(dst), Reg(src)) => {
+                        self.emit(Instruction::Sd { dst, src });
+                    }
+                    (Reg(dst), MemoryL(src)) => {
+                        self.emit(Instruction::Ld { dst: TMPR3, src });
+                        self.emit(Instruction::Sd {
+                            dst: Mem(dst, 0),
+                            src: TMPR3,
+                        });
+                    }
+                    (Reg(dst), Reg(src)) => {
+                        self.emit(Instruction::Sd {
+                            dst: Mem(dst, 0),
+                            src,
+                        });
+                    }
                 }
-                (MemoryL(dst), Reg(src)) => {
-                    self.emit(Instruction::Ld {
-                        dst: TMPR3,
-                        src: Mem(src, 0),
-                    });
-                    self.emit(Instruction::Sd { dst, src: TMPR3 });
-                }
-                (Reg(dst), MemoryL(src)) => {
-                    self.emit(Instruction::Ld { dst: TMPR3, src });
-                    self.emit(Instruction::Sd {
-                        dst: Mem(dst, 0),
-                        src: TMPR3,
-                    });
-                }
-            },
-            Store { dst, op } => match (self.get_loc(dst), self.get_loc(op)) {
-                (Reg(dst), Reg(src)) => {
-                    self.emit(Instruction::Sd {
-                        dst: Mem(dst, 0),
-                        src,
-                    });
-                }
-                (MemoryL(dst), MemoryL(src)) => {
-                    self.emit(Instruction::Ld { dst: TMPR3, src });
-                    self.emit(Instruction::Sd { dst, src: TMPR3 });
-                }
-                (MemoryL(dst), Reg(src)) => {
-                    self.emit(Instruction::Sd { dst, src });
-                    self.emit(Instruction::Sd { dst, src: TMPR3 });
-                }
-                (Reg(dst), MemoryL(src)) => {
-                    self.emit(Instruction::Ld { dst: TMPR3, src });
-                    self.emit(Instruction::Sd {
-                        dst: Mem(dst, 0),
-                        src: TMPR3,
-                    });
-                }
-            },
+            }
         }
     }
 
@@ -584,21 +644,23 @@ impl CodeGen {
     ) {
         let return_loc = lhs.map(|x| self.get_loc(x));
         // pre-call sequence:
-
         // 1. calculate the needed stack space and update the
         //    maximum stack space needed for calls. The stack needs to be
         //    aligned at a 16-byte (2-word) boundary.
-        let call_clobbered = self.param_registers.len() as i32;
+
+        // Argument registers used by caller function
+        let caller_saved = self.param_registers.len() as i32;
+        // Callee function arguments that need to be saved to the stack
         let overflow_args = 0.max(-8 + args.len() as i32);
-        // caller-saved regs (caller arg regs) + overflow regs (callee arg > 8)
-        let mut new = (call_clobbered + overflow_args) * WORD_SIZE;
+
+        self.max_stack_space_for_calls = self
+            .max_stack_space_for_calls
+            .max((caller_saved + overflow_args) * WORD_SIZE);
 
         // Ensure alignment to 16 bytes
-        if new % (2 * WORD_SIZE) == WORD_SIZE {
-            new += WORD_SIZE;
+        if self.max_stack_space_for_calls % (2 * WORD_SIZE) == WORD_SIZE {
+            self.max_stack_space_for_calls += WORD_SIZE;
         }
-
-        self.max_stack_space_for_calls = self.max_stack_space_for_calls.max(new);
 
         // 2. save caller-save registers (except temporary registers) these are
         //    all the parameters (a-type registers) that are in use.
@@ -607,7 +669,7 @@ impl CodeGen {
             .iter()
             .enumerate()
             .map(|(i, prm_reg)| Instruction::Sd {
-                dst: Mem(Physical(Sp), WORD_SIZE * i as i32),
+                dst: Mem(Physical(Sp), WORD_SIZE * (overflow_args + i as i32)),
                 src: *prm_reg,
             })
             .collect();
@@ -621,23 +683,7 @@ impl CodeGen {
             if i < 8 {
                 self.emit_copy(Reg(ARG_REGISTERS[i]), *arg);
             } else {
-                // Eg. -8 to -16: Ra, -16 to -24: Sp, -24 to -32: FIRST LOCAL
-                // self.locals acts as a stack that keeps track of position
-                // let offset = pos_in_local + 24
-                let pos = self.locals.iter().position(|(_, loc)| loc == arg).unwrap() as i32;
-                let mut offset = (3 + pos) * WORD_SIZE;
-
-                self.emit(Instruction::Ld {
-                    dst: TMPR3,
-                    src: Mem(Physical(Fp), -offset),
-                });
-
-                offset = WORD_SIZE * (-8 + i as i32);
-
-                self.emit(Instruction::Sd {
-                    dst: Mem(Physical(Sp), offset),
-                    src: TMPR3,
-                });
+                self.emit_copy(MemoryL(Mem(Physical(Sp), WORD_SIZE * (i - 8) as i32)), *arg);
             }
         }
 
@@ -645,18 +691,15 @@ impl CodeGen {
         self.emit(call_insn);
 
         // post-return sequence:
-        let loc = if let Some(loc) = return_loc {
-            // 1. save the return value from a0 to lhs.
+        // 1. save the return value from a0 to lhs.
+        if let Some(loc) = return_loc {
             self.emit_copy(loc, Reg(ARG_REGISTERS[0]));
-            Some(loc)
-        } else {
-            None
-        };
+        }
 
         // 2. restore parameter & caller-save registers, except the lhs
         let mut insns = vec![];
         for (i, prm_reg) in self.param_registers.iter().enumerate() {
-            if loc.is_some() && Reg(*prm_reg) == loc.unwrap() {
+            if return_loc.is_some() && Reg(*prm_reg) == return_loc.unwrap() {
                 continue;
             }
 
@@ -673,14 +716,13 @@ impl CodeGen {
         }
     }
 
-    // Emit code for a memory allocation.
+    // Emit code for a memory allocation. t0 is used to store num_elems
     //
     // - `num_elems` is Some(..) if we are allocating an array.
     // - it is `None` if we are allocating a singleton.
     fn emit_alloc(&mut self, lhs: &Id, num_elems: Option<InfiniteRegister>, typ: &lir::Type) {
         // When allocating memory, we also need to allocate the space for the
         // array/object header and initialize it:
-        //
         if let Some(num_elems) = num_elems {
             // 1. For array allocations only:
             //    - check if the array length is valid (positive, <= max array length).
@@ -706,7 +748,7 @@ impl CodeGen {
                 target: JumpTarget::Global(id(".invalid_array_length")),
             });
 
-            // 2. t0 = num_elems + header (in terms of word_size)
+            // t0 = num_elems + header (in terms of word_size)
             self.emit(Instruction::ArithI {
                 op: ArithOp::Add,
                 dst: TMPR0,
@@ -727,38 +769,49 @@ impl CodeGen {
 
         // 3. store header -> lhs
         let header = self.compute_obj_hdr(num_elems.is_some(), *typ);
-        let lhs_loc = self.read_to_register(lhs, TMPR0);
+        let lhs_loc = self.get_loc(lhs);
 
+        self.emit_const(Reg(TMPR0), header);
+
+        // tmp3 = num_elems
         if let Some(num_elems) = num_elems {
             self.emit(Instruction::ArithI {
                 op: ArithOp::Sll,
-                dst: TMPR0,
+                dst: TMPR1,
                 lhs: num_elems,
                 rhs: 3,
             });
+            self.emit(Instruction::Arith {
+                op: ArithOp::Add,
+                dst: TMPR0,
+                lhs: TMPR1,
+                rhs: TMPR0,
+            });
         }
 
-        self.emit_const(Reg(TMPR1), header);
-        self.emit(Instruction::Arith {
-            op: ArithOp::Add,
-            dst: TMPR0,
-            lhs: TMPR0,
-            rhs: TMPR1,
-        });
+        if let MemoryL(pointee) = self.get_pointee(lhs_loc) {
+            self.emit(Instruction::Sd {
+                dst: pointee,
+                src: TMPR0,
+            });
+        }
 
-        self.emit(Instruction::Sd {
-            dst: Mem(lhs_loc, 0),
-            src: TMPR0,
-        });
-
-        // 4. make lhs point to the start of the first element's data.
-        self.emit(Instruction::ArithI {
-            op: ArithOp::Add,
-            dst: lhs_loc,
-            lhs: lhs_loc,
-            rhs: 8,
-        });
-
+        if let MemoryL(mem) = lhs_loc {
+            self.emit(Instruction::Ld {
+                dst: TMPR0,
+                src: mem,
+            });
+            self.emit(Instruction::ArithI {
+                op: ArithOp::Add,
+                dst: TMPR0,
+                lhs: TMPR0,
+                rhs: 8,
+            });
+            self.emit(Instruction::Sd {
+                dst: mem,
+                src: TMPR0,
+            });
+        }
         // After the execution of this instruction, the memory should look like:
         //
         //        +--------+
@@ -802,10 +855,16 @@ impl CodeGen {
         loc: Location<InfiniteRegister>,
     ) -> Location<InfiniteRegister> {
         match loc {
-            MemoryL(src) => {
-                // ld tmp3, offset(src)
-                self.emit(Instruction::Ld { dst: TMPR0, src });
-                MemoryL(Mem(TMPR0, 0))
+            MemoryL(src) =>
+            // {
+            //     // ld tmp3, offset(src)
+            //     self.emit(Instruction::Ld { dst: TMPR3, src });
+            //     MemoryL(Mem(TMPR3, 0))
+            // }
+            {
+                let dst = self.fresh_reg();
+                self.emit(Instruction::Ld { dst, src });
+                MemoryL(Mem(dst, 0))
             }
             Reg(dst) => MemoryL(Mem(dst, 0)),
         }
@@ -905,11 +964,11 @@ impl CodeGen {
         hdr.set_bit(1, is_array); // hdr[1] indicates if object is an array
 
         if is_array {
-            hdr.set_bit(2, typ.is_ptr() || typ.is_array()); // whether array elements are pointers/arrays
+            hdr.set_bit(2, typ.deref_ty().is_some()); // whether array elements are pointers/arrays
             hdr.set_bits(3..63, 0); // for arrays, this function sets the bits for the number of elements to 0
         } else if typ.is_not_struct_typ() {
             hdr.set_bits(2..7, 1); // hdr[2:7] for n_fields, treat primitives as single-word structs
-            hdr.set_bit(8, typ.is_ptr() || typ.is_array()); // hdr[8] corresponds to first field, indicates if only field is ptr/array
+            hdr.set_bit(8, typ.deref_ty().is_some()); // hdr[8] corresponds to first field, indicates if only field is ptr/array
         } else {
             // Get fields
             let sid = &id(&typ.struct_id().unwrap());
