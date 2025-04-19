@@ -175,9 +175,9 @@ impl CodeGen {
                 MemoryL(Mem(Physical(Fp), offset))
             };
 
-            self.emit(Instruction::Comment(format(format_args!(
-                "id: {prm:?}, loc: {dst:?}"
-            ))));
+            // self.emit(Instruction::Comment(format(format_args!(
+            //     "id: {prm:?}, loc: {dst:?}"
+            // ))));
 
             self.locals.insert(*prm, dst);
         }
@@ -205,9 +205,9 @@ impl CodeGen {
                 // gc-tracked prm
                 self.stack_space += WORD_SIZE;
                 let mem = Mem(Physical(Fp), -self.stack_space);
-                prologue.push(Instruction::Comment(format(format_args!(
-                    "id: {id:?}, loc: {mem:?}"
-                ))));
+                // prologue.push(Instruction::Comment(format(format_args!(
+                //     "id: {id:?}, loc: {mem:?}"
+                // ))));
                 if let Reg(src) = self.get_loc(id) {
                     prologue.push(Instruction::Sd { dst: mem, src });
                 }
@@ -222,9 +222,9 @@ impl CodeGen {
                 // gc-tracked local
                 self.stack_space += WORD_SIZE;
                 let mem = Mem(Physical(Fp), -self.stack_space);
-                prologue.push(Instruction::Comment(format(format_args!(
-                    "id: {id:?}, loc: {mem:?}"
-                ))));
+                // prologue.push(Instruction::Comment(format(format_args!(
+                //     "id: {id:?}, loc: {mem:?}"
+                // ))));
                 prologue.push(Instruction::Sd {
                     dst: mem,
                     src: Physical(Zero),
@@ -697,9 +697,9 @@ impl CodeGen {
         // post-return sequence:
         // 1. save the return value from a0 to lhs.
         if let Some(loc) = return_loc {
-            self.emit(Instruction::Comment(format(format_args!(
-                "LHS: {return_loc:?}"
-            ))));
+            // self.emit(Instruction::Comment(format(format_args!(
+            //     "LHS: {return_loc:?}"
+            // ))));
             self.emit_copy(loc, Reg(ARG_REGISTERS[0]));
         }
 
@@ -794,10 +794,10 @@ impl CodeGen {
                 rhs: 3,
             });
             self.emit(Instruction::Arith {
-                op: ArithOp::Or,
+                op: ArithOp::Add,
                 dst: TMPR0,
-                lhs: TMPR0,
-                rhs: TMPR3,
+                lhs: TMPR1,
+                rhs: TMPR0,
             });
         }
 
@@ -808,9 +808,9 @@ impl CodeGen {
             });
         }
 
-        self.emit(Instruction::Comment(format(format_args!(
-            "lhs_loc: {lhs_loc:?}"
-        ))));
+        // self.emit(Instruction::Comment(format(format_args!(
+        //     "lhs_loc: {lhs_loc:?}"
+        // ))));
         if let MemoryL(mem) = lhs_loc {
             self.emit(Instruction::Ld {
                 dst: TMPR0,
