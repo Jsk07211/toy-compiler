@@ -149,16 +149,27 @@ static uintptr_t *move(header_t *header_ptr)
     size_t size = size_of(header_ptr);
 
     // Copy object to to_space
-    memcpy(bump_ptr, header_ptr, size);
+    uintptr_t *data = bump_ptr + 1;
+    for (int i = 0; i < size; i++)
+    {
+      bump_ptr[i] = ((uintptr_t *)header_ptr)[i];
+
+      // if (i > 0) {
+      //   printf("data[%d]: %d\n", i, bump_ptr[i]);
+      // } else {
+      //   // printf("data[%d]: %x\n", i, bump_ptr[i]);
+      //   printf("header: %x\n", bump_ptr[i]);
+      // }
+    }
 
     // Copy address of new header to old header
     *(uintptr_t *)header_ptr = (uintptr_t)bump_ptr;
 
+    bump_ptr += size;
+
     // Set forward flag
     header_ptr->is_forward_ptr = true;
 
-    uintptr_t data = bump_ptr + 1;
-    bump_ptr += size;
     return data;
   }
   else
