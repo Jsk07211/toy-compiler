@@ -183,12 +183,12 @@ void scan_obj(header_t *header_ptr)
     if (header_ptr->field_ptr_bitset & (0b1 << i))
     {
       // Add new reachable block to to_space
-      header_t **slot = header_ptr + i;
+      header_t **slot = (header_t **)(header_ptr + i);
 
       if (*slot)
       {
         header_t *header = &(*slot)[-1];
-        *slot = move(header);
+        *slot = (header_t *)move(header);
       }
     }
   }
@@ -206,12 +206,12 @@ void scan_array(header_t *header_ptr)
     for (int i = 1; i <= header_ptr->length; i++)
     {
       // Add new reachable block to to_space
-      header_t **slot = header_ptr + i;
+      header_t **slot = (header_t **)(header_ptr + i);
 
       if (*slot)
       {
         header_t *header = &(*slot)[-1];
-        *slot = move(header);
+        *slot = (header_t *)move(header);
       }
     }
   }
@@ -252,7 +252,7 @@ void gc(uintptr_t *curr_frame_ptr)
     for (int i = 0; i < n_ptrs; i++)
     {
       // Slot is a ptr to a ptr
-      header_t **slot = curr_frame_ptr - 4 - i;
+      header_t **slot = (header_t **)curr_frame_ptr - 4 - i;
 
       if (*slot)
       {
@@ -277,7 +277,7 @@ void gc(uintptr_t *curr_frame_ptr)
           printf("length: %ld\n", header->length);
         }
 
-        *slot = move(header);
+        *slot = (header_t *)move(header);
 
         if (debug)
         {
@@ -289,7 +289,7 @@ void gc(uintptr_t *curr_frame_ptr)
       }
     }
 
-    curr_frame_ptr = curr_frame_ptr[-2];
+    curr_frame_ptr = (uintptr_t *)curr_frame_ptr[-2];
   }
 
   // walk the stack.
@@ -305,9 +305,9 @@ void gc(uintptr_t *curr_frame_ptr)
   // effectively implementing breadth-first traversal.
 
   // // FIXME: When do I flip? Can I just flip at the end?
-  header_t *scan_ptr = to_space;
+  header_t *scan_ptr = (header_t *)to_space;
 
-  while (scan_ptr < bump_ptr)
+  while ((uintptr_t *)scan_ptr < bump_ptr)
   {
     // Processing each struct just means having the pointers point to what the now-forwarded pointers point to? I think
     if (scan_ptr->is_array)
@@ -323,7 +323,7 @@ void gc(uintptr_t *curr_frame_ptr)
   }
 
   // Flip the heaps
-  uintptr_t tmp = to_space;
+  uintptr_t *tmp = to_space;
   to_space = from_space;
   from_space = tmp;
 
