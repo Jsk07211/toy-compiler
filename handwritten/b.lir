@@ -220,27 +220,27 @@ lbl3:
 }
 
 fn main() -> int {
-let _const_0:int, _const_1:int, _const_128:int, _const_64:int, _tmp1:&tree, _tmp2:int, _tmp3:int, h:&tree, i:int
+let _const_0:int, _const_1:int, _const_8:int, _const_4:int, _tmp1:&tree, _tmp2:int, _tmp3:int, h:&tree, i:int
 
 entry:
   _const_0 = $const 0
   _const_1 = $const 1
-  _const_128 = $const 128
-  _const_64 = $const 64
+  _const_8 = $const 8
+  _const_4 = $const 4
   _tmp1 = $alloc_single tree
   h = $copy _tmp1
   $jump lbl1
 
 lbl1:
-  _tmp2 = $cmp lt i _const_64
+  _tmp2 = $cmp lt i _const_4
   $branch _tmp2 lbl2 lbl3
 
 lbl10:
-  _tmp2 = $cmp gt i _const_64
+  _tmp2 = $cmp gt i _const_4
   $branch _tmp2 lbl11 lbl12
 
 lbl11:
-  _tmp2 = $arith sub i _const_64
+  _tmp2 = $arith sub i _const_4
   _tmp3 = $call readAndRemove(h, _tmp2)
   $call print_num(_tmp3)
   _tmp3 = $arith sub i _const_1
@@ -274,16 +274,16 @@ lbl5:
   $jump lbl4
 
 lbl6:
-  i = $copy _const_64
+  i = $copy _const_4
   $jump lbl7
 
 lbl7:
-  _tmp2 = $cmp lt i _const_128
+  _tmp2 = $cmp lt i _const_8
   $branch _tmp2 lbl8 lbl9
 
 lbl8:
   _tmp2 = $arith mul i i
-  _tmp3 = $arith sub i _const_64
+  _tmp3 = $arith sub i _const_4
   $call insert(h, _tmp3, _tmp2)
   _tmp2 = $arith add i _const_1
   i = $copy _tmp2

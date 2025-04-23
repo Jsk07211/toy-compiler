@@ -11,7 +11,7 @@
 #include <string.h>
 #include "gc_hooks.h"
 
-static bool debug = false;
+static bool debug = true;
 
 // This function is defined in "gc_hooks.h", the autograder will replace it for
 // testing.
@@ -228,9 +228,20 @@ void gc(uintptr_t *curr_frame_ptr)
 
   uintptr_t *const tip_of_stack = curr_frame_ptr;
 
-  // Uncomment to walk the stack?
+  int iter = 0;
+
   while (base_frame_ptr != curr_frame_ptr)
   {
+    // FIXME: I think this is where the prev fp is stored?
+    if (debug)
+    {
+      printf("\n--ITERATION %d--\n", iter);
+      iter++;
+      printf("_start: %x\n", base_frame_ptr);
+      printf("CURR_FP: %x\n", curr_frame_ptr);
+      printf("PREV_FP: %x\n", curr_frame_ptr[-2]);
+    }
+
     int n_ptrs = curr_frame_ptr[-3];
 
     if (debug)
@@ -273,18 +284,9 @@ void gc(uintptr_t *curr_frame_ptr)
           printf("\n--AFTER MOVE--\n");
           printf("*slot: %x\n", *slot);
           printf("other: %x\n", other);
-          // FIXME: This is getting correctly shown as fwd ptr, but the others that point to this don't??? They always move???
           printf("other.is_fwd_ptr: %x\n", other->is_forward_ptr);
         }
       }
-    }
-
-    // FIXME: I think this is where the prev fp is stored?
-    if (debug)
-    {
-      printf("_start: %x\n", base_frame_ptr);
-      printf("CURR_FP: %x\n", curr_frame_ptr);
-      printf("PREV_FP: %x\n", curr_frame_ptr[-2]);
     }
 
     curr_frame_ptr = curr_frame_ptr[-2];
