@@ -11,7 +11,7 @@
 #include <string.h>
 #include "gc_hooks.h"
 
-static bool debug = false;
+static bool debug = true;
 
 // This function is defined in "gc_hooks.h", the autograder will replace it for
 // testing.
@@ -184,9 +184,12 @@ void scan_obj(header_t *header_ptr)
     {
       // Add new reachable block to to_space
       header_t **slot = header_ptr + i;
-      header_t *header = &(*slot)[-1];
 
-      *slot = move(header);
+      if (*slot)
+      {
+        header_t *header = &(*slot)[-1];
+        *slot = move(header);
+      }
     }
   }
 }
@@ -204,9 +207,12 @@ void scan_array(header_t *header_ptr)
     {
       // Add new reachable block to to_space
       header_t **slot = header_ptr + i;
-      header_t *header = &(*slot)[-1];
 
-      *slot = move(header);
+      if (*slot)
+      {
+        header_t *header = &(*slot)[-1];
+        *slot = move(header);
+      }
     }
   }
 }
