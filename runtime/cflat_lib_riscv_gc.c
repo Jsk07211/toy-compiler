@@ -223,7 +223,7 @@ void gc(uintptr_t *curr_frame_ptr)
   uintptr_t *const tip_of_stack = curr_frame_ptr;
 
   // Uncomment to walk the stack?
-  while (bump_ptr < to_space && base_frame_ptr != curr_frame_ptr)
+  while (base_frame_ptr != curr_frame_ptr)
   {
     int n_ptrs = curr_frame_ptr[-3];
 
@@ -270,11 +270,6 @@ void gc(uintptr_t *curr_frame_ptr)
           // FIXME: This is getting correctly shown as fwd ptr, but the others that point to this don't??? They always move???
           printf("other.is_fwd_ptr: %x\n", other->is_forward_ptr);
         }
-
-        if (bump_ptr >= to_space)
-        {
-          break;
-        }
       }
     }
 
@@ -304,7 +299,7 @@ void gc(uintptr_t *curr_frame_ptr)
   // // FIXME: When do I flip? Can I just flip at the end?
   header_t *scan_ptr = to_space;
 
-  while (bump_ptr < to_space && scan_ptr < bump_ptr)
+  while (bump_ptr <= to_space && scan_ptr < bump_ptr)
   {
     // Processing each struct just means having the pointers point to what the now-forwarded pointers point to? I think
     if (scan_ptr->is_array)
