@@ -11,7 +11,7 @@
 #include <string.h>
 #include "gc_hooks.h"
 
-static bool debug = true;
+static bool debug = false;
 
 // This function is defined in "gc_hooks.h", the autograder will replace it for
 // testing.
@@ -144,49 +144,27 @@ static size_t size_of(header_t *header)
 //   the next word in the memory.
 static uintptr_t *move(header_t *header_ptr)
 {
-  if (!header_ptr->is_forward_ptr) {
-    // FIXME: Fwd ptr not getting set correctly?
+  if (!header_ptr->is_forward_ptr)
+  {
     size_t size = size_of(header_ptr);
 
-    if (debug) {
-      printf("\n--START MOVE--\n");
-      printf("size: %d\n", size);
-      printf("to_space: %x\n", to_space);
-      printf("bump_ptr: %x\n", bump_ptr);
-      printf("header_ptr: %x\n", header_ptr);
-    }
+    // Copy object to to_space
+    memcpy(bump_ptr, header_ptr, size);
 
-    // Move given object to to_space
-    memcpy(bump_ptr, header_ptr, size * WORDSIZE);
+    // Copy address of new header to old header
+    *(uintptr_t *)header_ptr = (uintptr_t)bump_ptr;
 
-    // Replace header with forwarding pointer
-    uintptr_t data = bump_ptr + 1;
-    memcpy(header_ptr, &data, WORDSIZE);
-
-    // Set the forwarding pointer flag
+    // Set forward flag
     header_ptr->is_forward_ptr = true;
 
-    if (debug) {
-      printf("*header_ptr: %x\n\n", *header_ptr);
-    }
-
-    // Set header to point at new header
-    header_ptr = bump_ptr;
-
-    if (debug) {
-      printf("*header_ptr: %x\n", *header_ptr);
-      printf("retval: %x\n", header_ptr);
-      printf("fwd: %d\n", header_ptr->is_forward_ptr);
-    }
-
+    uintptr_t data = bump_ptr + 1;
     bump_ptr += size;
-  } else {
-    if (debug) {
-      printf("IS_FWD_PTR\n");
-    }
+    return data;
   }
-  // increment header_ptr to process next element
-  return header_ptr + 1;
+  else
+  {
+    return header_ptr + 1;
+  }
 }
 
 // scans the fields of the given object, and moves them to the to-space.
@@ -198,18 +176,14 @@ void scan_obj(header_t *header_ptr)
 
   for (int i = 1; i <= header_ptr->n_fields; i++)
   {
-    // FIXME: Do the move, then update the bmp ptr?
-    // FIXME: I think the scan is just to point to where the fwd ptr points, or to copy a new reachable block?
-    //        Then I just have to check if this ptr is fwded? Or do I have to check if the ptr it points to is fwded?
-    // FIXME: So I only need to do this for ptrs?
-    // FIXME: Do I skip over header? Because it's already copied during the initial move?
-
-    if (header_ptr->field_ptr_bitset & (0b1 << i)) {
+    if (header_ptr->field_ptr_bitset & (0b1 << i))
+    {
       // Add new reachable block to to_space
-    }
+      header_t **slot = header_ptr + i;
+      header_t *header = &(*slot)[-1];
 
-    // memcpy(bump_ptr, header_ptr + i, WORDSIZE);
-    // bump_ptr += WORDSIZE;
+      *slot = move(header);
+    }
   }
 }
 
@@ -220,15 +194,15 @@ void scan_array(header_t *header_ptr)
          "an value in the gray set cannot be a forward pointer");
   assert(header_ptr->is_array && "scan_array cannot be called on a singleton");
 
-  if (header_ptr->are_elements_ptrs) {
+  if (header_ptr->are_elements_ptrs)
+  {
     for (int i = 1; i <= header_ptr->length; i++)
     {
-      // FIXME: Do the move, then update the bmp ptr?
-      // FIXME: I think the scan is just to point to where the fwd ptr points, or to copy a new reachable block?
-      // FIXME: So I only need to do this for ptrs?
-      // FIXME: Do I skip over header? Because it's already copied during the initial move?
-      // memcpy(bump_ptr, header_ptr + i, WORDSIZE);
-      // bump_ptr += WORDSIZE;
+      // Add new reachable block to to_space
+      header_t **slot = header_ptr + i;
+      header_t *header = &(*slot)[-1];
+
+      *slot = move(header);
     }
   }
 }
@@ -245,47 +219,59 @@ void gc(uintptr_t *curr_frame_ptr)
   uintptr_t *const tip_of_stack = curr_frame_ptr;
 
   // Uncomment to walk the stack?
-  while (base_frame_ptr != curr_frame_ptr) {
+  while (base_frame_ptr != curr_frame_ptr)
+  {
     int n_ptrs = curr_frame_ptr[-3];
 
-    if (debug) {
+    if (debug)
+    {
       printf("n_ptrs: %d\n", n_ptrs);
     }
-  
+
     for (int i = 0; i < n_ptrs; i++)
     {
-      // Slot is a ptr to a ptr 
+      // Slot is a ptr to a ptr
       header_t **slot = curr_frame_ptr - 4 - i;
-      header_t header = (*slot)[-1];
 
-      if (*slot) {
-        if (debug) {
+      if (*slot)
+      {
+        // For sample test case, they all point to the same thing on the heap
+        // How come the header doesn't get updated??? It's not saving that
+        // it's a forwarding pointer??
+        header_t *header = &(*slot)[-1];
+        header_t *other = &(*slot)[-1];
+
+        if (debug)
+        {
           printf("\n--BEFORE MOVE--\n");
           printf("i: %d\n", i);
           printf("bump_ptr: %x\n", bump_ptr);
           printf("slot: %x\n", slot);
+          printf("*slot: %x\n", *slot);
           printf("&header: %x\n", &header);
           printf("header: %x\n", header);
-          printf("is_fwd: %x\n", header.is_forward_ptr);
-          printf("is_arr: %d\n", header.is_array);
-          printf("are_elements_ptrs: %ld\n", header.are_elements_ptrs);
-          printf("length: %ld\n", header.length);
+          printf("is_fwd: %x\n", header->is_forward_ptr);
+          printf("is_arr: %d\n", header->is_array);
+          printf("are_elements_ptrs: %ld\n", header->are_elements_ptrs);
+          printf("length: %ld\n", header->length);
         }
 
-        *slot = move(&header);
+        *slot = move(header);
 
-        if (debug) {
-          header_t header = (*slot)[-1];
+        if (debug)
+        {
           printf("\n--AFTER MOVE--\n");
-          printf("*slot: %x\n", header);
-          printf("*slot->isfwd: %x\n", header.is_forward_ptr);
+          printf("*slot: %x\n", *slot);
+          printf("other: %x\n", other);
+          // FIXME: This is getting correctly shown as fwd ptr, but the others that point to this don't??? They always move???
+          printf("other.is_fwd_ptr: %x\n", other->is_forward_ptr);
         }
       }
     }
-    printf("DONE 2\n");
 
     // FIXME: I think this is where the prev fp is stored?
-    if (debug) {
+    if (debug)
+    {
       printf("_start: %x\n", base_frame_ptr);
       printf("CURR_FP: %x\n", curr_frame_ptr);
       printf("PREV_FP: %x\n", curr_frame_ptr[-2]);
@@ -308,14 +294,16 @@ void gc(uintptr_t *curr_frame_ptr)
 
   // // FIXME: When do I flip? Can I just flip at the end?
   header_t *scan_ptr = to_space;
-  // to_space = from_space;
-  // from_space = scan_ptr;
 
-  while (scan_ptr < bump_ptr) {
+  while (scan_ptr < bump_ptr)
+  {
     // Processing each struct just means having the pointers point to what the now-forwarded pointers point to? I think
-    if (scan_ptr->is_array) {
+    if (scan_ptr->is_array)
+    {
       scan_array(scan_ptr);
-    } else {
+    }
+    else
+    {
       scan_obj(scan_ptr);
     }
 
@@ -323,9 +311,9 @@ void gc(uintptr_t *curr_frame_ptr)
   }
 
   // Flip the heaps
-  // uintptr_t tmp = to_space;
-  // to_space = from_space;
-  // from_space = tmp;
+  uintptr_t tmp = to_space;
+  to_space = from_space;
+  from_space = tmp;
 
   // DO NOT REMOVE THESE LINES, THEY ARE USED BY THE AUTOGRADER
   gc_invocations++;
