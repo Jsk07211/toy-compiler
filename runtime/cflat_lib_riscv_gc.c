@@ -299,7 +299,7 @@ void gc(uintptr_t *curr_frame_ptr)
   // // FIXME: When do I flip? Can I just flip at the end?
   header_t *scan_ptr = to_space;
 
-  while (bump_ptr <= to_space && scan_ptr < bump_ptr)
+  while (bump_ptr < to_space && scan_ptr < bump_ptr)
   {
     // Processing each struct just means having the pointers point to what the now-forwarded pointers point to? I think
     if (scan_ptr->is_array)
