@@ -76,6 +76,8 @@ fn insert(h:&tree, k:int, v:int) -> int {
 let _const_0:int, _const_1:int, _const_99:int, _inner1:&&node, _inner4:&int, _tmp2:&node, _tmp3:int, _tmp5:int, bits:int, depth:int, next:int, node:&node, parent:&node
 
 entry:
+//  $call print_num(k)
+//  $call print_num(v)
   _const_0 = $const 0
   _const_1 = $const 1
   _const_99 = $const 99
@@ -188,6 +190,7 @@ lbl7:
 
 lbl8:
   _tmp5 = $call getBit(bits, depth)
+  $call print_num(_tmp5)
   $branch _tmp5 lbl10 lbl11
 
 lbl9:
