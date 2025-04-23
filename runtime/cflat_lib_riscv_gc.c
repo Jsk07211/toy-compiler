@@ -11,7 +11,7 @@
 #include <string.h>
 #include "gc_hooks.h"
 
-static bool debug = true;
+static bool debug = false;
 
 // This function is defined in "gc_hooks.h", the autograder will replace it for
 // testing.
