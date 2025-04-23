@@ -1,0 +1,51 @@
+funptr foo: &(int) -> [&int]
+
+extern print_num: (int) -> int
+
+fn foo(a:int) -> [&int] {
+let _const_0:int, _const_1:int, _const_2:int, _inner3:&&int, _tmp1:[&int], _tmp2:&int, _tmp4:&int, b:[&int]
+
+entry:
+  _const_0 = $const 0
+  _const_1 = $const 1
+  _const_2 = $const 2
+  _tmp1 = $alloc_array _const_2 &int
+  b = $copy _tmp1
+  _tmp2 = $alloc_single int
+  _inner3 = $gep b _const_0 [true]
+  $store _inner3 _tmp2
+  _inner3 = $gep b _const_0 [true]
+  _tmp2 = $load _inner3
+  $store _tmp2 a
+  _tmp4 = $alloc_single int
+  _inner3 = $gep b _const_1 [true]
+  $store _inner3 _tmp4
+  _inner3 = $gep b _const_1 [true]
+  _tmp4 = $load _inner3
+  $store _tmp4 a
+  $ret b
+}
+
+fn main() -> int {
+let _const_0:int, _const_1:int, _const_10:int, _const_20:int, _inner2:&&int, _tmp1:[&int], _tmp3:&int, _tmp4:int, _tmp5:&int, x:[&int]
+
+entry:
+  _const_0 = $const 0
+  _const_1 = $const 1
+  _const_10 = $const 10
+  _const_20 = $const 20
+  _tmp1 = $call foo(_const_10)
+  x = $copy _tmp1
+  _inner2 = $gep x _const_0 [true]
+  _tmp3 = $load _inner2
+  _tmp4 = $load _tmp3
+  $call print_num(_tmp4)
+  _tmp1 = $call foo(_const_20)
+  x = $copy _tmp1
+  _inner2 = $gep x _const_0 [true]
+  _tmp5 = $load _inner2
+  _tmp4 = $load _tmp5
+  $call print_num(_tmp4)
+  $ret _const_1
+}
+

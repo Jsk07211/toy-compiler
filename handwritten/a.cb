@@ -1,0 +1,80 @@
+// Docker command: sudo docker run -it -v /Users/jazku/Desktop/414/cflat-Jsk07211:/home/ubuntu/cflat:z cs414
+// Run using cmd: cargo run --bin cflat -- -o asm handwritten/a.cb > handwritten/a.s
+// Run using cmd: cargo run --bin cflat -- -o lir handwritten/a.cb > handwritten/a.lir
+// Run using cmd: cargo run --bin vm -- handwritten/a.lir
+
+// TO RUN GC:
+// cargo run --bin cflat -- -o lir handwritten/a.cb > handwritten/a.lir
+// cargo run --bin cflat -- handwritten/a.lir  
+// MAX_HEAP_WORDS=16 qemu-riscv64 handwritten/a   
+
+// TO RUN PROF'S ASM
+// riscv64-unknown-linux-gnu-gcc -g -fPIC runtime/cflat_lib_riscv.c handwritten/b.s -o handwritten/b
+// qemu-riscv64 ./handwritten/b ; echo "the exit code is $?"
+
+// seg faults at MAX_HEAP_WORDS < 32
+extern print_num: (int) -> int;
+
+// fn foo(a: int) -> [&int] {
+//   let b: [&int], i: int;
+//   b = [&int; 5];
+// 
+//   while i < 5 {
+//     b[i] = new int;
+//     b[i].* = a;
+//     i = i + 1;
+//   }
+// 
+//   return b;
+// }
+
+fn foo(a: int) -> [&int] {
+  let b: [&int];
+  b = [&int; 5];
+
+  b[0] = new int;
+  b[0].* = a;
+  b[1] = new int;
+  b[1].* = a;
+  b[2] = new int;
+  b[2].* = a;
+  b[3] = new int;
+  b[3].* = a;
+  b[4] = new int;
+  b[4].* = a;
+
+  return b;
+}
+
+fn main() -> int {
+  let x: [&int];
+  x = foo(10);
+  print_num(x[0].*);
+  x = foo(20);
+  print_num(x[0].*);
+  return 1;
+}
+
+// MAX_HEAP_WORDS=24 qemu-riscv64 handwritten/a
+// extern print_num: (int) -> int;
+// 
+// fn foo(a: int) -> [int] {
+//   let b: [int], i: int;
+//   b = [int; 5];
+// 
+//   while i < 5 {
+//     b[i] = a;
+//     i = i + 1;
+//   }
+// 
+//   return b;
+// }
+// 
+// fn main() -> int {
+//   let x: [int];
+//   x = foo(10);
+//   print_num(x[0]);
+//   x = foo(20);
+//   print_num(x[0]);
+//   return 1;
+// }
