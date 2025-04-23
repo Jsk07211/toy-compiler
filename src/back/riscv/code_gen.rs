@@ -354,7 +354,7 @@ impl CodeGen {
                 });
 
                 if op == ArithOp::Div {
-                    // tmp2 = r == 0
+                    // tmp0 = r == 0
                     self.emit(Instruction::SCmpZ {
                         dst: TMPR0,
                         lhs: right,
