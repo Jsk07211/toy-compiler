@@ -153,13 +153,6 @@ static uintptr_t *move(header_t *header_ptr)
     for (int i = 0; i < size; i++)
     {
       bump_ptr[i] = ((uintptr_t *)header_ptr)[i];
-
-      // if (i > 0) {
-      //   printf("data[%d]: %d\n", i, bump_ptr[i]);
-      // } else {
-      //   // printf("data[%d]: %x\n", i, bump_ptr[i]);
-      //   printf("header: %x\n", bump_ptr[i]);
-      // }
     }
 
     // Copy address of new header to old header
@@ -174,7 +167,7 @@ static uintptr_t *move(header_t *header_ptr)
   }
   else
   {
-    return header_ptr + 1;
+    return (uintptr_t *)header_ptr + 1;
   }
 }
 
