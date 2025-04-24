@@ -11,7 +11,7 @@
 #include <string.h>
 #include "gc_hooks.h"
 
-static bool debug = true;
+static bool debug = false;
 
 // This function is defined in "gc_hooks.h", the autograder will replace it for
 // testing.
@@ -144,6 +144,11 @@ static size_t size_of(header_t *header)
 //   the next word in the memory.
 static uintptr_t *move(header_t *header_ptr)
 {
+  uintptr_t *smaller = to_space < from_space ? to_space : from_space;
+  if (header_ptr < smaller || header_ptr >= smaller + heap_size) {
+    return header_ptr + 1;
+  }
+
   if (!header_ptr->is_forward_ptr)
   {
     size_t size = size_of(header_ptr);
@@ -156,7 +161,14 @@ static uintptr_t *move(header_t *header_ptr)
     }
 
     // Copy address of new header to old header
-    *(uintptr_t *)header_ptr = (uintptr_t)bump_ptr;
+    *(uintptr_t *)header_ptr = (uintptr_t)data;
+
+    // // Move given object to to_space
+    // memcpy(bump_ptr, header_ptr, size * WORDSIZE);
+
+    // // Replace header with forwarding pointer
+    // uintptr_t data = bump_ptr + 1;
+    // memcpy(header_ptr, &data, WORDSIZE);
 
     bump_ptr += size;
 
@@ -167,7 +179,11 @@ static uintptr_t *move(header_t *header_ptr)
   }
   else
   {
-    return (uintptr_t *)header_ptr + 1;
+    // Get address
+    int mask = ~(0b1);
+    uintptr_t loc = *(uintptr_t *)header_ptr;
+
+    return loc & mask;
   }
 }
 
@@ -189,6 +205,7 @@ void scan_obj(header_t *header_ptr)
       {
         header_t *header = &(*slot)[-1];
         *slot = (header_t *)move(header);
+        assert(*slot != NULL);
       }
     }
   }
@@ -242,7 +259,7 @@ void gc(uintptr_t *curr_frame_ptr)
       printf("PREV_FP: %x\n", curr_frame_ptr[-2]);
     }
 
-    int n_ptrs = curr_frame_ptr[-3];
+    uintptr_t n_ptrs = curr_frame_ptr[-3];
 
     if (debug)
     {
