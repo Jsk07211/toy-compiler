@@ -23,4 +23,5 @@ submission.zip
 .DS_Store
 
 # For personal test cases
-# /handwritten
+/handwritten
+/gc-tests

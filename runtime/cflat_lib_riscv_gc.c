@@ -145,8 +145,11 @@ static size_t size_of(header_t *header)
 static uintptr_t *move(header_t *header_ptr)
 {
   uintptr_t *smaller = to_space < from_space ? to_space : from_space;
-  if (header_ptr < smaller || header_ptr >= smaller + heap_size) {
-    return header_ptr + 1;
+  uintptr_t *head = (uintptr_t *)header_ptr;
+
+  if (head < smaller || head >= smaller + heap_size)
+  {
+    return head + 1;
   }
 
   if (!header_ptr->is_forward_ptr)
@@ -155,20 +158,12 @@ static uintptr_t *move(header_t *header_ptr)
 
     // Copy object to to_space
     uintptr_t *data = bump_ptr + 1;
-    for (int i = 0; i < size; i++)
-    {
-      bump_ptr[i] = ((uintptr_t *)header_ptr)[i];
-    }
 
-    // Copy address of new header to old header
-    *(uintptr_t *)header_ptr = (uintptr_t)data;
+    // Move given object to to_space
+    memcpy(bump_ptr, header_ptr, size * WORDSIZE);
 
-    // // Move given object to to_space
-    // memcpy(bump_ptr, header_ptr, size * WORDSIZE);
-
-    // // Replace header with forwarding pointer
-    // uintptr_t data = bump_ptr + 1;
-    // memcpy(header_ptr, &data, WORDSIZE);
+    // Replace header with forwarding pointer
+    memcpy(header_ptr, &data, WORDSIZE);
 
     bump_ptr += size;
 
@@ -194,12 +189,12 @@ void scan_obj(header_t *header_ptr)
          "an object in the gray set cannot be a forward pointer");
   assert(!header_ptr->is_array && "scan_obj cannot be called on arrays");
 
-  for (int i = 1; i <= header_ptr->n_fields; i++)
+  for (int i = 0; i < header_ptr->n_fields; i++)
   {
     if (header_ptr->field_ptr_bitset & (0b1 << i))
     {
       // Add new reachable block to to_space
-      header_t **slot = (header_t **)(header_ptr + i);
+      header_t **slot = (header_t **)(header_ptr + 1 + i);
 
       if (*slot)
       {
