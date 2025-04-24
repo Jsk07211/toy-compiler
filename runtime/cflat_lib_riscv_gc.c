@@ -11,8 +11,6 @@
 #include <string.h>
 #include "gc_hooks.h"
 
-static bool debug = false;
-
 // This function is defined in "gc_hooks.h", the autograder will replace it for
 // testing.
 inline void gc_finish(size_t used_heap_size_in_words);
@@ -236,74 +234,6 @@ void scan_array(header_t *header_ptr)
 // check to see if the available memory after garbage collection.
 void gc(uintptr_t *curr_frame_ptr)
 {
-  bump_ptr = to_space;
-
-  uintptr_t *const tip_of_stack = curr_frame_ptr;
-
-  int iter = 0;
-
-  while (base_frame_ptr != curr_frame_ptr)
-  {
-    // FIXME: I think this is where the prev fp is stored?
-    if (debug)
-    {
-      printf("\n--ITERATION %d--\n", iter);
-      iter++;
-      printf("_start: %x\n", base_frame_ptr);
-      printf("CURR_FP: %x\n", curr_frame_ptr);
-      printf("PREV_FP: %x\n", curr_frame_ptr[-2]);
-    }
-
-    uintptr_t n_ptrs = curr_frame_ptr[-3];
-
-    if (debug)
-    {
-      printf("n_ptrs: %d\n", n_ptrs);
-    }
-
-    for (int i = 0; i < n_ptrs; i++)
-    {
-      // Slot is a ptr to a ptr
-      header_t **slot = (header_t **)curr_frame_ptr - 4 - i;
-
-      if (*slot)
-      {
-        // For sample test case, they all point to the same thing on the heap
-        // How come the header doesn't get updated??? It's not saving that
-        // it's a forwarding pointer??
-        header_t *header = &(*slot)[-1];
-        header_t *other = &(*slot)[-1];
-
-        if (debug)
-        {
-          printf("\n--BEFORE MOVE--\n");
-          printf("i: %d\n", i);
-          printf("bump_ptr: %x\n", bump_ptr);
-          printf("slot: %x\n", slot);
-          printf("*slot: %x\n", *slot);
-          printf("&header: %x\n", &header);
-          printf("header: %x\n", header);
-          printf("is_fwd: %x\n", header->is_forward_ptr);
-          printf("is_arr: %d\n", header->is_array);
-          printf("are_elements_ptrs: %ld\n", header->are_elements_ptrs);
-          printf("length: %ld\n", header->length);
-        }
-
-        *slot = (header_t *)move(header);
-
-        if (debug)
-        {
-          printf("\n--AFTER MOVE--\n");
-          printf("*slot: %x\n", *slot);
-          printf("other: %x\n", other);
-          printf("other.is_fwd_ptr: %x\n", other->is_forward_ptr);
-        }
-      }
-    }
-
-    curr_frame_ptr = (uintptr_t *)curr_frame_ptr[-2];
-  }
-
   // walk the stack.
   // for each frame:
   // 1. get pointer info
@@ -315,8 +245,29 @@ void gc(uintptr_t *curr_frame_ptr)
   // The range between scan_ptr and bump_ptr is the gray set.  We process these
   // elements from the scan_ptr side, and add new objects on the bump_ptr side,
   // effectively implementing breadth-first traversal.
+  bump_ptr = to_space;
 
-  // // FIXME: When do I flip? Can I just flip at the end?
+  uintptr_t *const tip_of_stack = curr_frame_ptr;
+
+  while (base_frame_ptr != curr_frame_ptr)
+  {
+    uintptr_t n_ptrs = curr_frame_ptr[-3];
+
+    for (int i = 0; i < n_ptrs; i++)
+    {
+      // A slot on the stack that points to the heap
+      header_t **slot = (header_t **)curr_frame_ptr - 4 - i;
+
+      if (*slot)
+      {
+        header_t *header = &(*slot)[-1];
+        *slot = (header_t *)move(header);
+      }
+    }
+
+    curr_frame_ptr = (uintptr_t *)curr_frame_ptr[-2];
+  }
+
   header_t *scan_ptr = (header_t *)to_space;
 
   while ((uintptr_t *)scan_ptr < bump_ptr)
