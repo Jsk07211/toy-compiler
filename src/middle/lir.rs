@@ -26,6 +26,10 @@ use std::{
     fmt::{Display, Formatter, Result as FmtResult},
     str::FromStr,
 };
+use to_vec::ToVec;
+
+mod cfg_dump_impl;
+pub use cfg_dump_impl::*;
 
 // note that we re-export Type for convenience.
 pub use crate::types::Type;
@@ -52,7 +56,7 @@ pub struct Program {
     /// external function declarations
     externs: Map<Id, Type>,
     /// user-defined functions
-    functions: Map<Id, Function>,
+    pub(super) functions: Map<Id, Function>,
 }
 
 /// function definition. must be constructed with Function::try_new().
@@ -67,7 +71,7 @@ pub struct Function {
     /// return type
     pub rettyp: Type,
     /// local variables
-    locals: Map<Id, Type>,
+    pub(super) locals: Map<Id, Type>,
     /// function body (a CFG)
     pub body: Map<Id, Block>,
 }
