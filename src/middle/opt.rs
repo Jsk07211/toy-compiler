@@ -1,10 +1,9 @@
-//! The optimizer.
-//!
-//! This module is currently empty.  It will be filled after the Spring break.
+//! Optimization passes.
 
-use crate::middle::lir::Program;
+use std::collections::BTreeMap as Map;
 
-/// Optimize given program by running all optimization passes.
-pub fn optimize(_program: &Program) -> Program {
-    todo!()
-}
+pub mod constant_prop;
+pub mod dead_store_elimination;
+
+#[cfg(test)]
+mod tests;

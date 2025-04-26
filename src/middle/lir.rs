@@ -26,7 +26,6 @@ use std::{
     fmt::{Display, Formatter, Result as FmtResult},
     str::FromStr,
 };
-use to_vec::ToVec;
 
 mod cfg_dump_impl;
 pub use cfg_dump_impl::*;
