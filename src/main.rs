@@ -28,7 +28,7 @@ struct Args {
     #[arg(value_enum, short, long, default_value_t = Output::Exec)]
     out: Output,
     /// compile without the GC
-    #[arg(long = "no-gc", default_value_t = true)]
+    #[arg(long = "no-gc", default_value_t = false)]
     no_gc: bool,
 }
 
