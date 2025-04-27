@@ -12,7 +12,10 @@
 use cflat::{
     back::riscv,
     front::{ast, lex::lex, lower::lower},
-    middle::lir,
+    middle::{
+        self,
+        lir::{self, dump_cfg_of_whole_program},
+    },
     utils::{as_json, Unvalidated},
 };
 
@@ -27,6 +30,9 @@ struct Args {
     /// the output format
     #[arg(value_enum, short, long, default_value_t = Output::Exec)]
     out: Output,
+    /// optimizations to apply
+    #[arg(value_enum, short = 'O', long)]
+    opt: Vec<Optimization>,
     /// compile without the GC
     #[arg(long = "no-gc", default_value_t = false)]
     no_gc: bool,
@@ -43,9 +49,9 @@ enum Output {
     Tokens,
     /// pretty-printed cflat source code
     Source,
-    /// the ast data structure
+    /// the ast data structure.  requires the program to be valid.
     Ast,
-    /// the ast in JSON format
+    /// the ast in JSON format.  requires the program to be valid.
     AstJson,
     /// lir source code
     Lir,
@@ -55,6 +61,16 @@ enum Output {
     Asm,
     /// an executable (as a new file)
     Exec,
+    /// control-flow graph for the LIR program
+    Dot,
+}
+
+#[derive(Copy, Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, ValueEnum)]
+enum Optimization {
+    /// Constant folding and propagation
+    ConstProp,
+    /// Dead store elimination
+    Dse,
 }
 
 fn main() {
@@ -92,7 +108,7 @@ fn main() {
         None
     };
     let lir = || {
-        if let Some(prog) = cflat.clone() {
+        let lir = if let Some(prog) = cflat.clone() {
             lower(prog)
         } else if args.file.ends_with(".lir") {
             match input.parse::<lir::Program>() {
@@ -106,7 +122,11 @@ fn main() {
             }
         } else {
             unreachable!()
-        }
+        };
+        args.opt.iter().fold(lir, |lir, pass| match pass {
+            Optimization::ConstProp => middle::opt::constant_prop::constant_prop(lir),
+            Optimization::Dse => middle::opt::dead_store_elimination::dead_store_elim(lir),
+        })
     };
 
     let prog = || {
@@ -143,6 +163,9 @@ fn main() {
             compile(asm, exec_file, runtime_lib);
         }
         Output::Tokens => unreachable!("Lexing should have been handled by this point."),
+        Output::Dot => {
+            println!("{}", dump_cfg_of_whole_program(&lir()));
+        }
     }
 }
 
