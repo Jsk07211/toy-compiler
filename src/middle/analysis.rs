@@ -41,9 +41,40 @@ impl Cfg {
     /// construct a Cfg from the given function's basic blocks.
     pub fn new(function: &Function) -> Self {
         let entry = id("entry");
-        let exits = todo!();
-        let mut succ_edges: Map<Id, Set<Id>> = todo!();
-        let mut pred_edges: Map<Id, Set<Id>> = todo!();
+        let exits = function
+            .body
+            .iter()
+            .filter(|(_, block)| block.term.is_ret())
+            .map(|(&id, _)| id)
+            .collect();
+
+        let mut succ_edges: Map<Id, Set<Id>> = Map::new();
+        let mut pred_edges: Map<Id, Set<Id>> = Map::new();
+
+        for (&id, bb) in function.body.iter() {
+            let successors = match bb.term {
+                Terminal::Branch { tt, ff, .. } => {
+                    // Jumps to either of two successors
+                    Set::from([tt, ff])
+                }
+                Terminal::Jump(next) => Set::from([next]),
+                Terminal::Ret(_) => Set::new(),
+            };
+
+            for succ in successors.iter() {
+                if let Some(pred_set) = pred_edges.get_mut(succ) {
+                    // Successor has multiple predecessors
+                    pred_set.insert(id);
+                } else {
+                    // First time encountering successor block
+                    pred_edges.insert(*succ, Set::from([id]));
+                }
+            }
+
+            // Each id is only visited once;
+            // no need to check if id has been added to succ_edges
+            succ_edges.insert(id, successors);
+        }
 
         Cfg {
             entry,
