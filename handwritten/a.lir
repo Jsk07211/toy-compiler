@@ -1,392 +1,46 @@
-funptr exp2: &(int) -> int
-funptr getBit: &(int, int) -> int
-funptr insert: &(&tree, int, int) -> int
-funptr log2: &(int) -> int
-funptr mod: &(int, int) -> int
-funptr readAndRemove: &(&tree, int) -> int
+funptr foo: &(int) -> int
 
-struct node {
-  left: &node
-  parent: &node
-  right: &node
-  value: int
-}
-
-struct tree {
-  root: &node
-  size: int
-}
-
-extern print_num: (int) -> int
-
-fn exp2(l:int) -> int {
-let _const_0:int, _const_1:int, _const_2:int, _tmp1:int, n:int
+fn foo(x:int) -> int {
+let _const_0:int, _const_1:int, _tmp1:int
 
 entry:
   _const_0 = $const 0
   _const_1 = $const 1
-  _const_2 = $const 2
-  n = $copy _const_1
   $jump lbl1
 
 lbl1:
-  _tmp1 = $cmp gt l _const_0
+  _tmp1 = $cmp gt x _const_0
   $branch _tmp1 lbl2 lbl3
 
 lbl2:
-  _tmp1 = $arith sub l _const_1
-  l = $copy _tmp1
-  _tmp1 = $arith mul n _const_2
-  n = $copy _tmp1
+  _tmp1 = $arith sub x _const_1
+  x = $copy _tmp1
   $jump lbl1
 
 lbl3:
-  $ret n
-}
-
-fn getBit(n:int, bit:int) -> int {
-let _const_0:int, _const_1:int, _const_2:int, _tmp1:int, _tmp2:int
-
-entry:
-  _const_0 = $const 0
-  _const_1 = $const 1
-  _const_2 = $const 2
-  $jump lbl1
-
-lbl1:
-  _tmp1 = $cmp gt bit _const_1
-  $branch _tmp1 lbl2 lbl3
-
-lbl2:
-  _tmp1 = $arith div n _const_2
-  n = $copy _tmp1
-  _tmp1 = $arith sub bit _const_1
-  bit = $copy _tmp1
-  $jump lbl1
-
-lbl3:
-  _tmp1 = $arith div n _const_2
-  _tmp2 = $arith mul _tmp1 _const_2
-  _tmp1 = $arith sub n _tmp2
-  _tmp2 = $cmp ne _tmp1 _const_0
-  $ret _tmp2
-}
-
-fn insert(h:&tree, k:int, v:int) -> int {
-let _const_0:int, _const_1:int, _const_99:int, _inner1:&&node, _inner4:&int, _tmp2:&node, _tmp3:int, _tmp5:int, bits:int, depth:int, next:int, node:&node, parent:&node
-
-entry:
-  _const_0 = $const 0
-  _const_1 = $const 1
-  _const_99 = $const 99
-  _inner1 = $gfp h tree::root
-  _tmp2 = $load _inner1
-  _tmp3 = $cmp eq _tmp2 __NULL
-  $branch _tmp3 lbl1 lbl2
-
-lbl1:
-  _tmp3 = $cmp ne k _const_0
-  $branch _tmp3 lbl4 lbl5
-
-lbl10:
-  _inner1 = $gfp node node::right
-  _tmp2 = $load _inner1
-  _tmp5 = $cmp eq _tmp2 __NULL
-  $branch _tmp5 lbl13 lbl14
-
-lbl11:
-  _inner1 = $gfp node node::left
-  _tmp2 = $load _inner1
-  _tmp5 = $cmp eq _tmp2 __NULL
-  $branch _tmp5 lbl16 lbl17
-
-lbl12:
-  _tmp5 = $arith sub depth _const_1
-  depth = $copy _tmp5
-  $jump lbl7
-
-lbl13:
-  _tmp2 = $alloc_single node
-  _inner1 = $gfp node node::right
-  $store _inner1 _tmp2
-  _inner1 = $gfp node node::right
-  _tmp2 = $load _inner1
-  _inner1 = $gfp _tmp2 node::parent
-  $store _inner1 node
-  $jump lbl15
-
-lbl14:
-  $jump lbl15
-
-lbl15:
-  _inner1 = $gfp node node::right
-  _tmp2 = $load _inner1
-  node = $copy _tmp2
-  $jump lbl12
-
-lbl16:
-  _tmp2 = $alloc_single node
-  _inner1 = $gfp node node::left
-  $store _inner1 _tmp2
-  _inner1 = $gfp node node::left
-  _tmp2 = $load _inner1
-  _inner1 = $gfp _tmp2 node::parent
-  $store _inner1 node
-  $jump lbl18
-
-lbl17:
-  $jump lbl18
-
-lbl18:
-  _inner1 = $gfp node node::left
-  _tmp2 = $load _inner1
-  node = $copy _tmp2
-  $jump lbl12
-
-lbl2:
-  $jump lbl3
-
-lbl3:
-  next = $copy k
-  _tmp3 = $call log2(next)
-  depth = $copy _tmp3
-  _tmp3 = $call exp2(depth)
-  _tmp5 = $arith sub next _tmp3
-  bits = $copy _tmp5
-  _inner1 = $gfp h tree::root
-  _tmp2 = $load _inner1
-  node = $copy _tmp2
-  $jump lbl7
-
-lbl4:
-  $call print_num(_const_99)
-  _inner1 = $gfp h tree::root
-  _tmp2 = $load _inner1
-  _inner4 = $gfp _tmp2 node::value
-  _tmp3 = $load _inner4
-  k = $copy _tmp3
-  $jump lbl6
-
-lbl5:
-  $jump lbl6
-
-lbl6:
-  _tmp2 = $alloc_single node
-  _inner1 = $gfp h tree::root
-  $store _inner1 _tmp2
-  _inner1 = $gfp h tree::root
-  _tmp2 = $load _inner1
-  _inner4 = $gfp _tmp2 node::value
-  $store _inner4 v
-  _inner4 = $gfp h tree::size
-  $store _inner4 _const_1
-  $ret _const_0
-
-lbl7:
-  _tmp5 = $cmp gt depth _const_0
-  $branch _tmp5 lbl8 lbl9
-
-lbl8:
-  _tmp5 = $call getBit(bits, depth)
-  $branch _tmp5 lbl10 lbl11
-
-lbl9:
-  _inner4 = $gfp node node::value
-  $store _inner4 v
-  $ret _const_0
-}
-
-fn log2(n:int) -> int {
-let _const_1:int, _const_2:int, _tmp1:int, l:int
-
-entry:
-  _const_1 = $const 1
-  _const_2 = $const 2
-  $jump lbl1
-
-lbl1:
-  _tmp1 = $cmp gt n _const_1
-  $branch _tmp1 lbl2 lbl3
-
-lbl2:
-  _tmp1 = $arith add l _const_1
-  l = $copy _tmp1
-  _tmp1 = $arith div n _const_2
-  n = $copy _tmp1
-  $jump lbl1
-
-lbl3:
-  $ret l
+  $ret x
 }
 
 fn main() -> int {
-let _const_0:int, _const_1:int, _const_128:int, _const_64:int, _tmp1:&tree, _tmp2:int, _tmp3:int, h:&tree, i:int
+let _const_20:int, _const_5:int, _tmp1:int, x:int
 
 entry:
-  _const_0 = $const 0
-  _const_1 = $const 1
-  _const_128 = $const 128
-  _const_64 = $const 64
-  _tmp1 = $alloc_single tree
-  h = $copy _tmp1
-  $jump lbl1
+  _const_20 = $const 20
+  _const_5 = $const 5
+  x = $copy _const_5
+  _tmp1 = $cmp lt x _const_5
+  $branch _tmp1 lbl1 lbl2
 
 lbl1:
-  _tmp2 = $cmp lt i _const_64
-  $branch _tmp2 lbl2 lbl3
-
-lbl10:
-  _tmp3 = $cmp gt i _const_64
-  $branch _tmp3 lbl11 lbl12
-
-lbl11:
-  _tmp3 = $arith sub i _const_64
-  _tmp2 = $call readAndRemove(h, _tmp3)
-  $call print_num(_tmp2)
-  _tmp2 = $arith sub i _const_1
-  i = $copy _tmp2
-  $jump lbl10
-
-lbl12:
-  $ret _const_0
+  _tmp1 = $call foo(x)
+  x = $copy _tmp1
+  $jump lbl3
 
 lbl2:
-  _tmp2 = $arith mul i i
-  $call insert(h, i, _tmp2)
-  _tmp2 = $arith add i _const_1
-  i = $copy _tmp2
-  $jump lbl1
+  x = $copy _const_20
+  $jump lbl3
 
 lbl3:
-  _tmp2 = $arith sub i _const_1
-  i = $copy _tmp2
-  $jump lbl4
-
-lbl4:
-  _tmp2 = $cmp gt i _const_0
-  $branch _tmp2 lbl5 lbl6
-
-lbl5:
-  _tmp2 = $call readAndRemove(h, i)
-  $call print_num(_tmp2)
-  _tmp2 = $arith sub i _const_1
-  i = $copy _tmp2
-  $jump lbl4
-
-lbl6:
-  i = $copy _const_64
-  $jump lbl7
-
-lbl7:
-  _tmp2 = $cmp lt i _const_128
-  $branch _tmp2 lbl8 lbl9
-
-lbl8:
-  _tmp2 = $arith sub i _const_64
-  _tmp3 = $arith mul i i
-  $call insert(h, _tmp2, _tmp3)
-  _tmp3 = $arith add i _const_1
-  i = $copy _tmp3
-  $jump lbl7
-
-lbl9:
-  _tmp3 = $arith sub i _const_1
-  i = $copy _tmp3
-  $jump lbl10
-}
-
-fn mod(a:int, b:int) -> int {
-let _tmp1:int, _tmp2:int
-
-entry:
-  _tmp1 = $arith div a b
-  _tmp2 = $arith mul _tmp1 b
-  _tmp1 = $arith sub a _tmp2
-  $ret _tmp1
-}
-
-fn readAndRemove(h:&tree, i:int) -> int {
-let _const_0:int, _const_1:int, _inner3:&&node, _inner5:&int, _tmp1:int, _tmp2:int, _tmp4:&node, bits:int, depth:int, last:&node, next:int
-
-entry:
-  _const_0 = $const 0
-  _const_1 = $const 1
-  _tmp1 = $call log2(i)
-  depth = $copy _tmp1
-  _tmp1 = $call exp2(depth)
-  _tmp2 = $arith sub i _tmp1
-  bits = $copy _tmp2
-  _inner3 = $gfp h tree::root
-  _tmp4 = $load _inner3
-  last = $copy _tmp4
-  $jump lbl1
-
-lbl1:
-  _tmp2 = $cmp gt depth _const_0
-  $branch _tmp2 lbl2 lbl3
-
-lbl10:
-  _inner3 = $gfp last node::parent
-  _tmp4 = $load _inner3
-  _inner3 = $gfp _tmp4 node::left
-  $store _inner3 __NULL
-  $jump lbl12
-
-lbl11:
-  _inner3 = $gfp last node::parent
-  _tmp4 = $load _inner3
-  _inner3 = $gfp _tmp4 node::right
-  $store _inner3 __NULL
-  $jump lbl12
-
-lbl12:
-  _inner5 = $gfp last node::value
-  _tmp1 = $load _inner5
-  $ret _tmp1
-
-lbl2:
-  _tmp2 = $call getBit(bits, depth)
-  $branch _tmp2 lbl4 lbl5
-
-lbl3:
-  _inner3 = $gfp h tree::root
-  _tmp4 = $load _inner3
-  _tmp2 = $cmp eq last _tmp4
-  $branch _tmp2 lbl7 lbl8
-
-lbl4:
-  _inner3 = $gfp last node::right
-  _tmp4 = $load _inner3
-  last = $copy _tmp4
-  $jump lbl6
-
-lbl5:
-  _inner3 = $gfp last node::left
-  _tmp4 = $load _inner3
-  last = $copy _tmp4
-  $jump lbl6
-
-lbl6:
-  _tmp2 = $arith sub depth _const_1
-  depth = $copy _tmp2
-  $jump lbl1
-
-lbl7:
-  _inner3 = $gfp h tree::root
-  $store _inner3 __NULL
-  _inner5 = $gfp last node::value
-  _tmp2 = $load _inner5
-  $ret _tmp2
-
-lbl8:
-  $jump lbl9
-
-lbl9:
-  _inner3 = $gfp last node::parent
-  _tmp4 = $load _inner3
-  _inner3 = $gfp _tmp4 node::left
-  _tmp4 = $load _inner3
-  _tmp1 = $cmp eq _tmp4 last
-  $branch _tmp1 lbl10 lbl11
+  $ret x
 }
 

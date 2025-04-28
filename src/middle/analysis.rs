@@ -49,14 +49,14 @@ impl Cfg {
             .collect();
 
         let mut succ_edges: Map<Id, Set<Id>> = Map::new();
-        let mut pred_edges: Map<Id, Set<Id>> = Map::new();
+
+        // TODO: Will there be any other kinds of nodes without predecessors? Probably not?
+        // entry will never have a predecessor
+        let mut pred_edges: Map<Id, Set<Id>> = Map::from([(entry, Set::new())]);
 
         for (&id, bb) in function.body.iter() {
             let successors = match bb.term {
-                Terminal::Branch { tt, ff, .. } => {
-                    // Jumps to either of two successors
-                    Set::from([tt, ff])
-                }
+                Terminal::Branch { tt, ff, .. } => Set::from([tt, ff]),
                 Terminal::Jump(next) => Set::from([next]),
                 Terminal::Ret(_) => Set::new(),
             };
