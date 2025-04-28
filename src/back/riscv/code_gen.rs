@@ -532,7 +532,6 @@ impl CodeGen {
             }
 
             Load { lhs, src } => {
-                // FIXME: Can probably use emit_to_loc
                 let lhs = self.get_loc(lhs);
                 let src_pointee = self.get_pointee(self.get_loc(src));
 
@@ -556,7 +555,6 @@ impl CodeGen {
                 }
             }
             Store { dst, op } => {
-                // FIXME: Can probably use emit_to_loc
                 let dst_pointee = self.get_pointee(self.get_loc(dst));
                 let op = self.get_loc(op);
 

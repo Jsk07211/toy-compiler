@@ -24,7 +24,8 @@ pub fn lower(prog: ast::Program<Validated>) -> lir::Program {
         .map(|function| (id(&function.name), lower_function(&mut low, function)))
         .collect();
 
-    lir::Program::try_new(low.funptrs, low.structs, low.externs, functions).unwrap()
+    lir::Program::try_new(low.funptrs, low.structs, low.externs, functions)
+        .expect("invalid program")
 }
 
 // SECTION: lowering utilities
@@ -173,7 +174,7 @@ impl Lower {
             if let Some(&typ) = self.funptrs.get(x) {
                 typ
             } else {
-                *self.externs.get(x).unwrap()
+                *self.externs.get(x).expect("expected extern")
             }
         }
     }
@@ -260,7 +261,7 @@ fn lower_function(low: &mut Lower, function: &Function) -> lir::Function {
         low.locals.clone(),
         body,
     )
-    .unwrap();
+    .expect("invalid function");
 
     // Clear lower
     low.perfun_reset();
@@ -320,7 +321,7 @@ fn lower_stmt(low: &mut Lower, stmt: &Stmt, loop_info: Option<(lir::Id, lir::Id)
                     let op = lower_exp(low, rval);
 
                     // Get type of array element
-                    let elem_type = dst_type.deref_ty().unwrap();
+                    let elem_type = dst_type.deref_ty().expect("expected type of array element");
                     let elp_type = Type::ptr_ty(elem_type);
                     let elp = low.fresh_inner(&elp_type);
 
@@ -347,9 +348,9 @@ fn lower_stmt(low: &mut Lower, stmt: &Stmt, loop_info: Option<(lir::Id, lir::Id)
 
                     // Get id of struct
                     if dst_type.is_ptr() {
-                        dst_type = dst_type.deref_ty().unwrap();
+                        dst_type = dst_type.deref_ty().expect("expected struct type");
                     }
-                    let sid = id(&dst_type.struct_id().unwrap());
+                    let sid = id(&dst_type.struct_id().expect("expected valid struct id"));
 
                     // Get field id and type
                     let fld = id(field);
@@ -465,7 +466,7 @@ fn lower_stmt(low: &mut Lower, stmt: &Stmt, loop_info: Option<(lir::Id, lir::Id)
         }
         Stmt::Break => {
             // Has loop info because break is only called in loop
-            let lbl_exit = loop_info.unwrap().1;
+            let lbl_exit = loop_info.expect("break is only called inside a loop").1;
             // Jump to exit (exits loop)
             low.emit_term(Terminal::Jump(lbl_exit));
 
@@ -473,7 +474,7 @@ fn lower_stmt(low: &mut Lower, stmt: &Stmt, loop_info: Option<(lir::Id, lir::Id)
         }
         Stmt::Continue => {
             // Has loop info because break is only called in loop
-            let lbl_head = loop_info.unwrap().0;
+            let lbl_head = loop_info.expect("continue is only called inside a loop").0;
             // Jump to head (skips to start new loop)
             low.emit_term(Terminal::Jump(lbl_head));
 
@@ -519,7 +520,7 @@ fn lower_exp(low: &mut Lower, e: &Exp) -> lir::Id {
                 ast::Place::Deref(exp) => {
                     // Getting value of deref location
                     let src = lower_exp(low, exp);
-                    let typ = low.type_of(&src).deref_ty().unwrap();
+                    let typ = low.type_of(&src).deref_ty().expect("expected deref ptr");
 
                     // Creating temp to store value at deref location
                     let lhs = low.fresh_non_inner(&typ);
@@ -539,7 +540,7 @@ fn lower_exp(low: &mut Lower, e: &Exp) -> lir::Id {
                     let idx = lower_exp(low, idx);
 
                     // Get type of array element
-                    let elem_type = src_type.deref_ty().unwrap();
+                    let elem_type = src_type.deref_ty().expect("expected type of array element");
 
                     // Get element pointer
                     let elp_type = Type::ptr_ty(elem_type);
@@ -570,10 +571,10 @@ fn lower_exp(low: &mut Lower, e: &Exp) -> lir::Id {
 
                     // Get id of struct
                     if src_type.is_ptr() {
-                        src_type = src_type.deref_ty().unwrap();
+                        src_type = src_type.deref_ty().expect("expected struct type");
                     }
 
-                    let sid = id(&src_type.struct_id().unwrap());
+                    let sid = id(&src_type.struct_id().expect("expected valid struct id"));
 
                     // Get field id and type
                     let fld = id(field);
@@ -684,10 +685,10 @@ fn lower_exp(low: &mut Lower, e: &Exp) -> lir::Id {
 
             if rettyp.is_ptr() {
                 // Only funptrs need to be deref
-                rettyp = rettyp.deref_ty().unwrap();
+                rettyp = rettyp.deref_ty().expect("expected function pointer");
             }
 
-            rettyp = rettyp.ret_ty().unwrap();
+            rettyp = rettyp.ret_ty().expect("expected function with return type");
 
             let lhs = low.fresh_non_inner(&rettyp);
 
