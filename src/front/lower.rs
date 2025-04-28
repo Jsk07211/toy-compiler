@@ -346,7 +346,7 @@ fn lower_stmt(low: &mut Lower, stmt: &Stmt, loop_info: Option<(lir::Id, lir::Id)
                     let mut dst_type = low.type_of(&dst);
 
                     // Get id of struct
-                    while dst_type.is_ptr() {
+                    if dst_type.is_ptr() {
                         dst_type = dst_type.deref_ty().unwrap();
                     }
                     let sid = id(&dst_type.struct_id().unwrap());
@@ -569,7 +569,7 @@ fn lower_exp(low: &mut Lower, e: &Exp) -> lir::Id {
                     let mut src_type = low.type_of(&src);
 
                     // Get id of struct
-                    while src_type.is_ptr() {
+                    if src_type.is_ptr() {
                         src_type = src_type.deref_ty().unwrap();
                     }
 
