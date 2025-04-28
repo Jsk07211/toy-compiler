@@ -8,6 +8,7 @@ use to_vec::ToVec;
 
 use crate::middle::lir::*;
 use crate::{Map, Set};
+use std::collections::VecDeque;
 use std::fmt::Display;
 
 pub mod constant_prop;
@@ -218,8 +219,38 @@ pub fn forward_analysis<A: AbstractEnv>(
     bottom_state: &A,
 ) -> (Map<Id, A>, Map<InstId, A>) {
     // 1. Create an initial solution that maps entry block → entry state.
+    let entry = id("entry");
+
+    let mut pre_states: Map<Id, A> = f
+        .body
+        .keys()
+        .map(|&id| (id, bottom_state.clone()))
+        .collect();
+
+    pre_states.insert(entry, entry_state.clone());
+
     // 2. Create a worklist containing entry.
+    let mut worklist = VecDeque::from([entry]);
+
     // 3. Implement the worklist algorithm.
+
+    // FIXME: Shouldn't worklist be a queue? Why is the Prof's worklist impl a .pop()
+    while let Some(bb_id) = worklist.pop_front() {
+        let analysis = pre_states[&bb_id].analyze_bb(&f.body[&bb_id]);
+        let successors = analysis.1;
+        let post = analysis.0.last().expect("expected post state for terminal");
+
+        for next in successors {
+            let pre_next = pre_states
+                .get_mut(&next)
+                .expect("expected pre state of next bb");
+
+            if pre_next.join_with(post, &next) {
+                worklist.push_back(next);
+            }
+        }
+    }
+
     // 4. Compute per-instruction pre states.
     todo!()
 }
