@@ -253,8 +253,7 @@ pub fn forward_analysis<A: AbstractEnv>(
         }
 
         // 4. Compute per-instruction pre states.
-        // Ordered based on line number
-        let mut pre_states = vec![entry_state.clone()];
+        let mut pre_states = vec![pre_bbs[&bb_id].clone()];
         pre_states.extend(analysis.0);
 
         pre_insns.extend(
@@ -264,49 +263,6 @@ pub fn forward_analysis<A: AbstractEnv>(
                 .map(|(line, state)| ((bb_id, line), state))
                 .collect::<Vec<_>>(),
         );
-
-        // let mut pre_insns: Map<InstId, A> = post_states.iter().enumerate().map(|(i, post)|).collect();
-
-        // TODO: no need calculate pre for terminal i think
-
-        // FIXME: I have a set of ids? Eg. for arith, def_set = (lhs), use_set = (left, right)
-        // But these are in terms of ids? How do I get the A? Waht
-        // pre=(post∖DEF)∪USE
-        // can directly copy and manipulate their post_state i think?
-
-        // Or is pre just the post of the function before it? what
-        // for i in 0..(post_states.len() - 1) {
-        //     let post_insn = post_states[i].clone();
-        //     // i gives us the instruction id
-        //     match &bb.insts[i] {
-        //         Inst::AllocArray { lhs, amt, typ } => todo!(),
-        //         Inst::AllocSingle { lhs, typ } => todo!(),
-        //         Inst::Arith {
-        //             lhs,
-        //             aop,
-        //             left,
-        //             right,
-        //         } => todo!(),
-        //         Inst::Call { lhs, callee, args } => todo!(),
-        //         Inst::Cmp {
-        //             lhs,
-        //             rop,
-        //             left,
-        //             right,
-        //         } => todo!(),
-        //         Inst::Const { lhs, rhs } => todo!(),
-        //         Inst::Copy { lhs, rhs } => todo!(),
-        //         Inst::Gep {
-        //             lhs,
-        //             src,
-        //             idx,
-        //             checked,
-        //         } => todo!(),
-        //         Inst::Gfp { lhs, src, sid, fld } => todo!(),
-        //         Inst::Load { lhs, src } => todo!(),
-        //         Inst::Store { dst, op } => todo!(),
-        //     }
-        // }
     }
     (pre_bbs, pre_insns)
 }
