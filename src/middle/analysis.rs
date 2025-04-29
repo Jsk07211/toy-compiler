@@ -221,38 +221,94 @@ pub fn forward_analysis<A: AbstractEnv>(
     // 1. Create an initial solution that maps entry block → entry state.
     let entry = id("entry");
 
-    let mut pre_states: Map<Id, A> = f
+    let mut pre_insns: Map<InstId, A> = Map::new();
+    let mut pre_bbs: Map<Id, A> = f
         .body
         .keys()
         .map(|&id| (id, bottom_state.clone()))
         .collect();
 
-    pre_states.insert(entry, entry_state.clone());
+    pre_bbs.insert(entry, entry_state.clone());
 
     // 2. Create a worklist containing entry.
-    let mut worklist = VecDeque::from([entry]);
+    let mut worklist = vec![entry];
 
     // 3. Implement the worklist algorithm.
 
     // FIXME: Shouldn't worklist be a queue? Why is the Prof's worklist impl a .pop()
-    while let Some(bb_id) = worklist.pop_front() {
-        let analysis = pre_states[&bb_id].analyze_bb(&f.body[&bb_id]);
+    while let Some(bb_id) = worklist.pop() {
+        let bb = &f.body[&bb_id];
+        let analysis = pre_bbs[&bb_id].analyze_bb(bb);
         let successors = analysis.1;
-        let post = analysis.0.last().expect("expected post state for terminal");
+        let post_term = analysis.0.last().expect("expected post state of terminal");
 
         for next in successors {
-            let pre_next = pre_states
+            let pre_next = pre_bbs
                 .get_mut(&next)
                 .expect("expected pre state of next bb");
 
-            if pre_next.join_with(post, &next) {
-                worklist.push_back(next);
+            if pre_next.join_with(post_term, &next) {
+                worklist.push(next);
             }
         }
-    }
 
-    // 4. Compute per-instruction pre states.
-    todo!()
+        // 4. Compute per-instruction pre states.
+        // Ordered based on line number
+        let mut pre_states = vec![entry_state.clone()];
+        pre_states.extend(analysis.0);
+
+        pre_insns.extend(
+            pre_states
+                .into_iter()
+                .enumerate()
+                .map(|(line, state)| ((bb_id, line), state))
+                .collect::<Vec<_>>(),
+        );
+
+        // let mut pre_insns: Map<InstId, A> = post_states.iter().enumerate().map(|(i, post)|).collect();
+
+        // TODO: no need calculate pre for terminal i think
+
+        // FIXME: I have a set of ids? Eg. for arith, def_set = (lhs), use_set = (left, right)
+        // But these are in terms of ids? How do I get the A? Waht
+        // pre=(post∖DEF)∪USE
+        // can directly copy and manipulate their post_state i think?
+
+        // Or is pre just the post of the function before it? what
+        // for i in 0..(post_states.len() - 1) {
+        //     let post_insn = post_states[i].clone();
+        //     // i gives us the instruction id
+        //     match &bb.insts[i] {
+        //         Inst::AllocArray { lhs, amt, typ } => todo!(),
+        //         Inst::AllocSingle { lhs, typ } => todo!(),
+        //         Inst::Arith {
+        //             lhs,
+        //             aop,
+        //             left,
+        //             right,
+        //         } => todo!(),
+        //         Inst::Call { lhs, callee, args } => todo!(),
+        //         Inst::Cmp {
+        //             lhs,
+        //             rop,
+        //             left,
+        //             right,
+        //         } => todo!(),
+        //         Inst::Const { lhs, rhs } => todo!(),
+        //         Inst::Copy { lhs, rhs } => todo!(),
+        //         Inst::Gep {
+        //             lhs,
+        //             src,
+        //             idx,
+        //             checked,
+        //         } => todo!(),
+        //         Inst::Gfp { lhs, src, sid, fld } => todo!(),
+        //         Inst::Load { lhs, src } => todo!(),
+        //         Inst::Store { dst, op } => todo!(),
+        //     }
+        // }
+    }
+    (pre_bbs, pre_insns)
 }
 
 /// Analyze the given function.  Assumes that the function is from a valid
