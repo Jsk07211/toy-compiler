@@ -240,7 +240,7 @@ pub fn forward_analysis<A: AbstractEnv>(
         let bb = &f.body[&bb_id];
         let analysis = pre_bbs[&bb_id].analyze_bb(bb);
         let successors = analysis.1;
-        let post_term = analysis.0.last().expect("expected post state of terminal");
+        let post_term = analysis.0.last().unwrap_or(entry_state);
 
         for next in successors {
             let pre_next = pre_bbs
