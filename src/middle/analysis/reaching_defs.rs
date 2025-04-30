@@ -47,7 +47,7 @@ impl AbstractValue for Value {
 }
 
 impl AbstractEnv for Env {
-    fn join_with(&mut self, rhs: &Self, _block: &Id) -> bool {
+    fn join_with(&mut self, rhs: &Self) -> bool {
         let mut changed = false;
         todo!("this is pretty much same as const prop");
         changed

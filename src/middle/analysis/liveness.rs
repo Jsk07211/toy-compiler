@@ -47,7 +47,7 @@ pub fn analyze(program: &Program, func: Id) -> (Map<Id, Env>, Map<InstId, Env>) 
 // SECTION: analysis implementation
 
 impl AbstractEnv for Env {
-    fn join_with(&mut self, rhs: &Self, _block: &Id) -> bool {
+    fn join_with(&mut self, rhs: &Self) -> bool {
         todo!()
     }
 

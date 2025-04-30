@@ -40,6 +40,8 @@ fn dse_func(_post_bb: Map<Id, Env>, post_inst: Map<InstId, Env>, func: &Function
             .collect();
     }
 
+    // Eg. x = $arith add _const_3 _const_4 -> x = $copy _const_7
+    // So we could remove _const_3 and _const_4
     let live_vars = live_vars(&func);
     todo!("remove variables that are not mentioned in the body");
 

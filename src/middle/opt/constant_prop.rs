@@ -36,6 +36,8 @@ fn constant_prop_func(
         .map(|(bb, block)| (bb, constant_prop_block(&pre_inst, block, &mut consts)))
         .collect();
 
+    // Eg. x = $arith add _const_3 _const_4 -> x = $copy _const_7
+    // So we may have to add _const_7
     todo!("Add const instructions to the entry block.");
 
     // Delete unreachable code

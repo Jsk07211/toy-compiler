@@ -55,14 +55,14 @@ impl Cfg {
         // entry will never have a predecessor
         let mut pred_edges: Map<Id, Set<Id>> = Map::from([(entry, Set::new())]);
 
-        for (&id, bb) in function.body.iter() {
+        for (&id, bb) in &function.body {
             let successors = match bb.term {
                 Terminal::Branch { tt, ff, .. } => Set::from([tt, ff]),
                 Terminal::Jump(next) => Set::from([next]),
                 Terminal::Ret(_) => Set::new(),
             };
 
-            for succ in successors.iter() {
+            for succ in &successors {
                 if let Some(pred_set) = pred_edges.get_mut(succ) {
                     // Successor has multiple predecessors
                     pred_set.insert(id);
@@ -124,7 +124,7 @@ pub trait AbstractEnv: Clone {
     /// `block` is the basic block self belongs to.
     ///
     /// Return whether the block has changed as the result of this operation.
-    fn join_with(&mut self, rhs: &Self, block: &Id) -> bool;
+    fn join_with(&mut self, rhs: &Self) -> bool;
 
     /// Transfer function for instructions.  Emulates what an instruction would
     /// do.  Note that this function changes the current state!
@@ -247,7 +247,7 @@ pub fn forward_analysis<A: AbstractEnv>(
                 .get_mut(&next)
                 .expect("expected pre state of next bb");
 
-            if pre_next.join_with(post_term, &next) {
+            if pre_next.join_with(post_term) {
                 worklist.push(next);
             }
         }
@@ -264,6 +264,7 @@ pub fn forward_analysis<A: AbstractEnv>(
                 .collect::<Vec<_>>(),
         );
     }
+
     (pre_bbs, pre_insns)
 }
 
