@@ -234,8 +234,7 @@ pub fn forward_analysis<A: AbstractEnv>(
     let mut worklist = vec![entry];
 
     // 3. Implement the worklist algorithm.
-
-    // FIXME: Shouldn't worklist be a queue? Why is the Prof's worklist impl a .pop()
+    // Can be either DFS or BFS
     while let Some(bb_id) = worklist.pop() {
         let bb = &f.body[&bb_id];
         let pre_state = pre_bbs[&bb_id].clone();
@@ -290,8 +289,24 @@ pub fn backward_analysis<A: AbstractEnv + Display>(
     bottom_state: &A,
 ) -> (Map<Id, A>, Map<InstId, A>) {
     // 1. Create an initial solution that maps exit block → exit state.
+    let mut post_insns: Map<InstId, A> = Map::new();
+    let mut post_bbs: Map<Id, A> = f
+        .body
+        .keys()
+        .map(|&id| (id, bottom_state.clone()))
+        .collect();
+
+    let exits = cfg.exits.iter().to_vec();
+
+    // post_bbs.insert(entry, exit_state.clone());
+    exits.iter().for_each(|exit| {
+        post_bbs.insert(**exit, exit_state.clone());
+    });
     // 2. Create a worklist containing exit.
+    let mut worklist = exits;
+
     // 3. Implement the worklist algorithm.
+
     // 4. Compute per-instruction post states.
     todo!()
 }
