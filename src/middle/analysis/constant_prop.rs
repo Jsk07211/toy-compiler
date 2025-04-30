@@ -67,22 +67,20 @@ impl AbstractValue for Value {
     }
 
     fn join(&self, rhs: &Self) -> Value {
-        match (rhs, self) {
-            (Value::Top, Value::Top) => Value::Top,
-            (Value::Top, Value::Int(_)) => Value::Top,
-            (Value::Top, Value::Bot) => Value::Top,
-            (Value::Int(_), Value::Top) => Value::Top,
-            (Value::Int(left), Value::Int(right)) => {
+        match (self, rhs) {
+            (V::Top, V::Top) => V::Top,
+            (V::Top, V::Int(_)) => V::Top,
+            (V::Top, V::Bot) => V::Top,
+            (V::Int(_), V::Top) => V::Top,
+            (V::Int(left), V::Int(right)) => {
                 if left == right {
-                    *rhs
+                    *self
                 } else {
-                    Value::Top
+                    V::Top
                 }
             }
-            (Value::Int(_), Value::Bot) => *rhs,
-            (Value::Bot, Value::Top) => Value::Top,
-            (Value::Bot, Value::Int(_)) => *self,
-            (Value::Bot, Value::Bot) => Value::Bot,
+            (V::Int(_), V::Bot) => *self,
+            (V::Bot, _) => *rhs, // Initialised for the first time, set to old value
         }
     }
 }
@@ -91,13 +89,11 @@ impl AbstractEnv for Env {
     fn join_with(&mut self, rhs: &Self) -> bool {
         let mut changed = false;
 
-        for (id, other_val) in &rhs.values {
+        for (id, prev_val) in &rhs.values {
             let curr_val = &self.get(id);
-            let new_val = &curr_val.join(other_val);
+            let new_val = &curr_val.join(prev_val);
 
-            // println!("id: {id:?},\n old: {other_val:?},\n cur: {curr_val:?},\n new: {new_val:?}");
-
-            if other_val != &self.get(id) {
+            if new_val != &self.get(id) {
                 changed = true;
                 self.insert(id, new_val);
             }
@@ -117,29 +113,24 @@ impl AbstractEnv for Env {
                 right,
             } => {
                 let lhs_val = match (aop, self.get(left), self.get(right)) {
-                    // FIXME: Both are pointers?
-                    (_, Value::Bot, Value::Bot) => &Value::Top,
-                    (_, Value::Bot, _) => &Value::Bot,
-                    (_, _, Value::Bot) => &Value::Bot,
-                    (ArithOp::Add, Value::Int(left), Value::Int(right)) => {
-                        &Value::alpha(left + right)
-                    }
-                    (ArithOp::Sub, Value::Int(left), Value::Int(right)) => {
-                        &Value::alpha(left - right)
-                    }
-                    (ArithOp::Mul, Value::Int(left), Value::Int(right)) => {
-                        &Value::alpha(left * right)
-                    }
-                    (ArithOp::Div, _, Value::Int(0)) => &Value::alpha(-1),
-                    (ArithOp::Div, Value::Int(left), Value::Int(right)) => {
-                        &Value::alpha(left / right)
-                    }
-                    _ => &Value::Top,
+                    (_, V::Bot, _) => &V::Bot,
+                    (_, _, V::Bot) => &V::Bot,
+                    (ArithOp::Add, V::Int(left), V::Int(right)) => &V::alpha(left + right),
+                    (ArithOp::Sub, V::Int(left), V::Int(right)) => &V::alpha(left - right),
+                    (ArithOp::Mul, V::Int(left), V::Int(right)) => &V::alpha(left * right),
+                    (ArithOp::Div, _, V::Int(0)) => &V::alpha(-1), // FIXME: Once the prof updates the test case, change to 0
+                    (ArithOp::Div, V::Int(left), V::Int(right)) => &V::alpha(left / right),
+                    _ => &V::Top,
                 };
 
                 self.insert(lhs, lhs_val);
             }
-            Call { lhs: Some(lhs), .. } => self.insert(lhs, &Value::Top),
+            Call { lhs: Some(lhs), .. } => {
+                // Avoid putting pointers into the environment
+                if self.get(lhs) != V::Bot {
+                    self.insert(lhs, &V::Top)
+                }
+            }
             Cmp {
                 lhs,
                 rop,
@@ -147,51 +138,42 @@ impl AbstractEnv for Env {
                 right,
             } => {
                 let lhs_val = match (rop, self.get(left), self.get(right)) {
-                    // FIXME: Both are pointers?
-                    (_, Value::Bot, Value::Bot) => &Value::Top,
-                    (_, Value::Bot, _) => &Value::Bot,
-                    (_, _, Value::Bot) => &Value::Bot,
-                    (RelOp::Eq, Value::Int(left), Value::Int(right)) => {
-                        &Value::Int(i64::from(left == right))
+                    (_, V::Bot, V::Bot) => &V::Top,
+                    (_, V::Bot, _) => &V::Bot,
+                    (_, _, V::Bot) => &V::Bot,
+                    (RelOp::Eq, V::Int(left), V::Int(right)) => &V::Int(i64::from(left == right)),
+                    (RelOp::NotEq, V::Int(left), V::Int(right)) => {
+                        &V::Int(i64::from(left != right))
                     }
-                    (RelOp::NotEq, Value::Int(left), Value::Int(right)) => {
-                        &Value::Int(i64::from(left != right))
-                    }
-                    (RelOp::Lt, Value::Int(left), Value::Int(right)) => {
-                        &Value::Int(i64::from(left < right))
-                    }
-                    (RelOp::Lte, Value::Int(left), Value::Int(right)) => {
-                        &Value::Int(i64::from(left <= right))
-                    }
-                    (RelOp::Gt, Value::Int(left), Value::Int(right)) => {
-                        &Value::Int(i64::from(left > right))
-                    }
-                    (RelOp::Gte, Value::Int(left), Value::Int(right)) => {
-                        &Value::Int(i64::from(left >= right))
-                    }
-                    _ => &Value::Top,
+                    (RelOp::Lt, V::Int(left), V::Int(right)) => &V::Int(i64::from(left < right)),
+                    (RelOp::Lte, V::Int(left), V::Int(right)) => &V::Int(i64::from(left <= right)),
+                    (RelOp::Gt, V::Int(left), V::Int(right)) => &V::Int(i64::from(left > right)),
+                    (RelOp::Gte, V::Int(left), V::Int(right)) => &V::Int(i64::from(left >= right)),
+                    _ => &V::Top,
                 };
 
                 self.insert(lhs, lhs_val);
             }
-            Const { lhs, rhs } => self.insert(lhs, &Value::Int(*rhs)),
+            Const { lhs, rhs } => self.insert(lhs, &V::Int(*rhs)),
             Copy { lhs, rhs } => self.insert(lhs, &self.get(rhs)),
-            Load { lhs, .. } => self.insert(lhs, &Value::Top),
+            Load { lhs, .. } => {
+                // Avoid putting pointers into the environment
+                if self.get(lhs) != V::Bot {
+                    self.insert(lhs, &V::Top)
+                }
+            }
             _ => (),
         }
     }
 
     fn analyze_term(&mut self, term: &Terminal) -> Set<Id> {
         match term {
-            Terminal::Branch { guard, tt, ff } => {
-                println!("guard: {guard:?}");
-                match self.get(guard) {
-                    Value::Bot => Set::new(),
-                    Value::Int(0) => Set::from([*ff]),
-                    Value::Int(_) => Set::from([*tt]),
-                    _ => Set::from([*tt, *ff]),
-                }
-            }
+            Terminal::Branch { guard, tt, ff } => match self.get(guard) {
+                V::Bot => Set::new(),
+                V::Int(0) => Set::from([*ff]),
+                V::Int(_) => Set::from([*tt]),
+                _ => Set::from([*tt, *ff]),
+            },
             Terminal::Jump(id) => Set::from([*id]),
             Terminal::Ret(_) => Set::new(),
         }
@@ -202,14 +184,11 @@ impl AbstractEnv for Env {
         let mut post_states = vec![];
 
         for inst in &bb.insts {
-            // println!("{inst:?}");
             analyze.analyze_inst(inst);
             post_states.push(analyze.clone());
         }
 
         let successors = analyze.analyze_term(&bb.term);
-
-        println!("{successors:?}");
 
         (post_states, successors)
     }

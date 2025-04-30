@@ -238,9 +238,10 @@ pub fn forward_analysis<A: AbstractEnv>(
     // FIXME: Shouldn't worklist be a queue? Why is the Prof's worklist impl a .pop()
     while let Some(bb_id) = worklist.pop() {
         let bb = &f.body[&bb_id];
-        let analysis = pre_bbs[&bb_id].analyze_bb(bb);
+        let pre_state = pre_bbs[&bb_id].clone();
+        let analysis = pre_state.analyze_bb(bb);
         let successors = analysis.1;
-        let post_term = analysis.0.last().unwrap_or(entry_state);
+        let post_term = analysis.0.last().unwrap_or(&pre_state);
 
         for next in successors {
             let pre_next = pre_bbs
@@ -253,7 +254,7 @@ pub fn forward_analysis<A: AbstractEnv>(
         }
 
         // 4. Compute per-instruction pre states.
-        let mut pre_states = vec![pre_bbs[&bb_id].clone()];
+        let mut pre_states = vec![pre_state];
         pre_states.extend(analysis.0);
 
         pre_insns.extend(
