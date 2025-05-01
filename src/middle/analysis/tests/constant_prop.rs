@@ -65,7 +65,7 @@ fn simple_arith() {
     _const_4 -> 4
     a -> 2
     b -> 0
-    bot -> -1
+    bot -> 0
     c -> 4
     d -> 2
     e -> Top
@@ -268,7 +268,7 @@ fn simple_cmp() {
     _const_4 -> 4
     a -> 1
     b -> 0
-    bot -> -1
+    bot -> 0
     c -> 0
     d -> 1
     e -> Top
