@@ -68,38 +68,6 @@ impl AbstractEnv for Env {
     fn analyze_inst(&mut self, inst: &Inst) {
         use Inst::*;
         todo!()
-        // match inst {
-        //     AllocArray { lhs, amt, typ } => todo!(),
-        //     AllocSingle { lhs, typ } => todo!(),
-        //     Arith {
-        //         lhs,
-        //         aop,
-        //         left,
-        //         right,
-        //     } => todo!(),
-        //     Call {
-        //         lhs: Some(lhs),
-        //         callee,
-        //         args,
-        //     } => todo!(),
-        //     Cmp {
-        //         lhs,
-        //         rop,
-        //         left,
-        //         right,
-        //     } => todo!(),
-        //     Const { lhs, rhs } => todo!(),
-        //     Copy { lhs, rhs } => todo!(),
-        //     Gep {
-        //         lhs,
-        //         src,
-        //         idx,
-        //         checked,
-        //     } => todo!(),
-        //     Gfp { lhs, src, sid, fld } => todo!(),
-        //     Load { lhs, src } => todo!(),
-        //     _ => (),
-        // }
     }
 
     fn analyze_term(&mut self, term: &Terminal) -> Set<Id> {

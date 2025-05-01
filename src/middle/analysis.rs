@@ -244,16 +244,10 @@ pub fn forward_analysis<A: AbstractEnv>(
         let post_term = post_states.last().unwrap_or(&pre_state);
 
         for next in successors {
-            // let pre_next = pre_bbs.entry(next).or_insert(bottom_state.clone());
+            let seen = pre_bbs.contains_key(&next);
+            let pre_next = pre_bbs.entry(next).or_insert(bottom_state.clone());
 
-            if let Some(pre_next) = pre_bbs.get_mut(&next) {
-                if pre_next.join_with(post_term) {
-                    worklist.push(next);
-                }
-            } else {
-                // First time visiting
-                let pre_next = pre_bbs.entry(next).or_insert(bottom_state.clone());
-                pre_next.join_with(post_term);
+            if pre_next.join_with(post_term) || !seen {
                 worklist.push(next);
             }
         }
