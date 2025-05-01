@@ -83,7 +83,7 @@ entry:
   i = $arith add _const_0 top
   j = $arith sub _const_0 top
   k = $arith mul top _const_0
-  l = $arith div top _const_0
+  l = $copy _const_0
   $ret _const_0
 }
     "#,
@@ -163,7 +163,7 @@ entry:
   i = $arith add _const_0 top
   j = $arith sub _const_0 top
   k = $arith mul top _const_0
-  l = $arith div top _const_0
+  l = $copy _const_0
   $ret _const_0
 
 }
