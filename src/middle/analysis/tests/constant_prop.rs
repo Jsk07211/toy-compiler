@@ -75,7 +75,7 @@ fn simple_arith() {
     i -> Top
     j -> Top
     k -> Top
-    l -> Top
+    l -> 0
     top -> Top
     "#;
 
