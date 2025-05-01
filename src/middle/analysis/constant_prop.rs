@@ -118,7 +118,7 @@ impl AbstractEnv for Env {
                     (ArithOp::Add, V::Int(left), V::Int(right)) => &V::alpha(left + right),
                     (ArithOp::Sub, V::Int(left), V::Int(right)) => &V::alpha(left - right),
                     (ArithOp::Mul, V::Int(left), V::Int(right)) => &V::alpha(left * right),
-                    (ArithOp::Div, _, V::Int(0)) => &V::alpha(-1), // FIXME: Once the prof updates the test case, change to 0
+                    (ArithOp::Div, _, V::Int(0)) => &V::alpha(0),
                     (ArithOp::Div, V::Int(left), V::Int(right)) => &V::alpha(left / right),
                     _ => &V::Top,
                 };

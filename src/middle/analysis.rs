@@ -222,13 +222,15 @@ pub fn forward_analysis<A: AbstractEnv>(
     let entry = id("entry");
 
     let mut pre_insns: Map<InstId, A> = Map::new();
-    let mut pre_bbs: Map<Id, A> = f
-        .body
-        .keys()
-        .map(|&id| (id, bottom_state.clone()))
-        .collect();
 
-    pre_bbs.insert(entry, entry_state.clone());
+    // FIXME: Shift this bottom_state logic into the while loop
+    // let mut pre_bbs: Map<Id, A> = f
+    //     .body
+    //     .keys()
+    //     .map(|&id| (id, bottom_state.clone()))
+    //     .collect();
+
+    let mut pre_bbs = Map::from([(entry, entry_state.clone())]);
 
     // 2. Create a worklist containing entry.
     let mut worklist = vec![entry];
@@ -238,23 +240,27 @@ pub fn forward_analysis<A: AbstractEnv>(
     while let Some(bb_id) = worklist.pop() {
         let bb = &f.body[&bb_id];
         let pre_state = pre_bbs[&bb_id].clone();
-        let analysis = pre_state.analyze_bb(bb);
-        let successors = analysis.1;
-        let post_term = analysis.0.last().unwrap_or(&pre_state);
+        let (post_states, successors) = pre_state.analyze_bb(bb);
+        let post_term = post_states.last().unwrap_or(&pre_state);
 
         for next in successors {
-            let pre_next = pre_bbs
-                .get_mut(&next)
-                .expect("expected pre state of next bb");
+            // let pre_next = pre_bbs.entry(next).or_insert(bottom_state.clone());
 
-            if pre_next.join_with(post_term) {
+            if let Some(pre_next) = pre_bbs.get_mut(&next) {
+                if pre_next.join_with(post_term) {
+                    worklist.push(next);
+                }
+            } else {
+                // First time visiting
+                let pre_next = pre_bbs.entry(next).or_insert(bottom_state.clone());
+                pre_next.join_with(post_term);
                 worklist.push(next);
             }
         }
 
         // 4. Compute per-instruction pre states.
         let mut pre_states = vec![pre_state];
-        pre_states.extend(analysis.0);
+        pre_states.extend(post_states);
 
         pre_insns.extend(
             pre_states
