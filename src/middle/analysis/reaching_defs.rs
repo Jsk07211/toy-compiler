@@ -42,7 +42,6 @@ impl AbstractValue for Value {
     }
 
     fn join(&self, rhs: &Self) -> Value {
-        // FIXME: I just took their unions?
         Value(self.0.union(&rhs.0).copied().collect())
     }
 }
@@ -68,7 +67,7 @@ impl AbstractEnv for Env {
     fn analyze_inst(&mut self, inst: &Inst) {
         use Inst::*;
 
-        let assignment = match inst {
+        if let Some(lhs) = match inst {
             AllocArray { lhs, .. } => Some(lhs),
             AllocSingle { lhs, .. } => Some(lhs),
             Arith { lhs, .. } => Some(lhs),
@@ -80,13 +79,8 @@ impl AbstractEnv for Env {
             Gfp { lhs, .. } => Some(lhs),
             Load { lhs, .. } => Some(lhs),
             _ => None,
-        };
-
-        if let Some(lhs) = assignment {
-            self.insert(
-                lhs,
-                &Value::alpha(self.curr_inst.expect("expected instruction id")),
-            );
+        } {
+            self.insert(lhs, &Value::alpha(self.curr_inst.unwrap()));
         }
     }
 

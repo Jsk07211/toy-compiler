@@ -281,23 +281,44 @@ pub fn backward_analysis<A: AbstractEnv + Display>(
 ) -> (Map<Id, A>, Map<InstId, A>) {
     // 1. Create an initial solution that maps exit block → exit state.
     let mut post_insns: Map<InstId, A> = Map::new();
-    let mut post_bbs: Map<Id, A> = f
-        .body
-        .keys()
-        .map(|&id| (id, bottom_state.clone()))
+    let mut post_bbs: Map<Id, A> = cfg
+        .exits
+        .iter()
+        .map(|exit| (*exit, exit_state.clone()))
         .collect();
 
-    let exits = cfg.exits.iter().to_vec();
-
-    // post_bbs.insert(entry, exit_state.clone());
-    exits.iter().for_each(|exit| {
-        post_bbs.insert(**exit, exit_state.clone());
-    });
     // 2. Create a worklist containing exit.
-    let mut worklist = exits;
+    let mut worklist = cfg.exits.clone().into_iter().to_vec();
 
     // 3. Implement the worklist algorithm.
+    while let Some(bb_id) = worklist.pop() {
+        let bb = &f.body[&bb_id];
+        let post_state = post_bbs[&bb_id].clone();
+        let (pre_states, predecessors) = post_state.analyze_bb(bb);
+        let pre_entry = pre_states.first().unwrap_or(&post_state);
 
-    // 4. Compute per-instruction post states.
-    todo!()
+        for prev in predecessors {
+            let seen = post_bbs.contains_key(&prev);
+            let post_prev = post_bbs.entry(prev).or_insert(bottom_state.clone());
+
+            if post_prev.join_with(pre_entry) || !seen {
+                worklist.push(prev);
+            }
+        }
+
+        // 4. Compute per-instruction post states.
+        let mut post_states = vec![];
+        post_states.extend(pre_states);
+        post_states.push(exit_state.clone());
+
+        post_insns.extend(
+            post_states
+                .into_iter()
+                .enumerate()
+                .map(|(line, state)| ((bb_id, line), state))
+                .collect::<Vec<_>>(),
+        );
+    }
+
+    (post_bbs, post_insns)
 }
