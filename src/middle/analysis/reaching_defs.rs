@@ -83,7 +83,10 @@ impl AbstractEnv for Env {
         };
 
         if let Some(lhs) = assignment {
-            self.insert(lhs, &Value::alpha(self.curr_inst.unwrap()));
+            self.insert(
+                lhs,
+                &Value::alpha(self.curr_inst.expect("expected instruction id")),
+            );
         }
     }
 
