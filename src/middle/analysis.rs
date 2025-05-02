@@ -220,16 +220,7 @@ pub fn forward_analysis<A: AbstractEnv>(
 ) -> (Map<Id, A>, Map<InstId, A>) {
     // 1. Create an initial solution that maps entry block → entry state.
     let entry = id("entry");
-
     let mut pre_insns: Map<InstId, A> = Map::new();
-
-    // FIXME: Shift this bottom_state logic into the while loop
-    // let mut pre_bbs: Map<Id, A> = f
-    //     .body
-    //     .keys()
-    //     .map(|&id| (id, bottom_state.clone()))
-    //     .collect();
-
     let mut pre_bbs = Map::from([(entry, entry_state.clone())]);
 
     // 2. Create a worklist containing entry.

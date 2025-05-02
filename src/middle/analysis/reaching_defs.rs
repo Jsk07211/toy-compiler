@@ -67,7 +67,24 @@ impl AbstractEnv for Env {
 
     fn analyze_inst(&mut self, inst: &Inst) {
         use Inst::*;
-        todo!()
+
+        let assignment = match inst {
+            AllocArray { lhs, .. } => Some(lhs),
+            AllocSingle { lhs, .. } => Some(lhs),
+            Arith { lhs, .. } => Some(lhs),
+            Call { lhs: Some(lhs), .. } => Some(lhs),
+            Cmp { lhs, .. } => Some(lhs),
+            Const { lhs, .. } => Some(lhs),
+            Copy { lhs, .. } => Some(lhs),
+            Gep { lhs, .. } => Some(lhs),
+            Gfp { lhs, .. } => Some(lhs),
+            Load { lhs, .. } => Some(lhs),
+            _ => None,
+        };
+
+        if let Some(lhs) = assignment {
+            self.insert(lhs, &Value::alpha(self.curr_inst.unwrap()));
+        }
     }
 
     fn analyze_term(&mut self, term: &Terminal) -> Set<Id> {
@@ -80,33 +97,12 @@ impl AbstractEnv for Env {
     }
 
     fn analyze_bb(&self, bb: &Block) -> (Vec<Self>, Set<Id>) {
-        use Inst::*;
-
         let mut analyze = self.clone();
         let mut post_states = vec![];
 
         for (line, inst) in bb.insts.iter().enumerate() {
-            // FIXME: Do I need to call analyze_inst?
-            // analyze.analyze_inst(inst);
-
-            let assignment = match inst {
-                AllocArray { lhs, .. } => Some(lhs),
-                AllocSingle { lhs, .. } => Some(lhs),
-                Arith { lhs, .. } => Some(lhs),
-                Call { lhs: Some(lhs), .. } => Some(lhs),
-                Cmp { lhs, .. } => Some(lhs),
-                Const { lhs, .. } => Some(lhs),
-                Copy { lhs, .. } => Some(lhs),
-                Gep { lhs, .. } => Some(lhs),
-                Gfp { lhs, .. } => Some(lhs),
-                Load { lhs, .. } => Some(lhs),
-                _ => None,
-            };
-
-            if let Some(lhs) = assignment {
-                analyze.insert(lhs, &Value::alpha((bb.lbl, line)));
-            }
-
+            analyze.curr_inst = Some((bb.lbl, line));
+            analyze.analyze_inst(inst);
             post_states.push(analyze.clone());
         }
 
