@@ -48,7 +48,11 @@ pub fn analyze(program: &Program, func: Id) -> (Map<Id, Env>, Map<InstId, Env>) 
 
 impl AbstractEnv for Env {
     fn join_with(&mut self, rhs: &Self) -> bool {
-        todo!()
+        let size = self.live_defs.len();
+        self.live_defs = self.live_defs.union(&rhs.live_defs).copied().collect();
+
+        // Check if new elements were added from the union
+        size == self.live_defs.len()
     }
 
     fn analyze_inst(&mut self, inst: &Inst) {
@@ -57,7 +61,69 @@ impl AbstractEnv for Env {
         let id = self.curr_inst_id.as_ref().unwrap();
         let reaching_defs = &self.reaching_defs.as_ref()[id];
 
+        let mut def_set = Set::new();
+        let mut use_set = Set::new();
+
+        match inst {
+            AllocArray { lhs, amt, .. } => {
+                def_set.insert(lhs);
+                use_set.insert(amt);
+            }
+            AllocSingle { lhs, .. } => {
+                def_set.insert(lhs);
+            }
+            Arith {
+                lhs, left, right, ..
+            } => {
+                def_set.insert(lhs);
+                use_set.extend([left, right]);
+            }
+            Call { lhs, args, .. } => {
+                if let Some(lhs) = lhs {
+                    def_set.insert(lhs);
+                }
+
+                use_set.extend(args);
+            }
+            Cmp {
+                lhs, left, right, ..
+            } => {
+                def_set.insert(lhs);
+                use_set.extend([left, right]);
+            }
+            Const { lhs, .. } => {
+                def_set.insert(lhs);
+            }
+            Copy { lhs, rhs } => {
+                def_set.insert(lhs);
+                use_set.insert(rhs);
+            }
+            Gep { lhs, src, idx, .. } => {
+                def_set.insert(lhs);
+                use_set.extend([src, idx]);
+            }
+            Gfp { lhs, src, .. } => {
+                def_set.insert(lhs);
+                use_set.insert(src);
+            }
+            Load { lhs, src } => {
+                use_set.extend([lhs, src]);
+            }
+            Store { dst, op } => {
+                use_set.extend([dst, op]);
+            }
+        }
+
         // see if the current instruction is useful
+        // An instruction is useful if one of the following is true:
+        // The value it defines is alive: DEF ⊆ post.
+        // It has observable side effects:
+        //     It is a $store instruction.
+        //         It writes to a memory address that could be accessed from outside the function.
+        //     It is a $gep instruction with bounds checking.
+        //         This is because bounds checking can fail, and out-of-bounds array access should crash the program. Removing $gep instructions would mean that out-of-bounds access becomes undefined behavior (it'd either crash the program or never gets executed).
+        //     It is a $call instruction. The callee may perform effects like printing to the console.
+        //     It is a terminal.
         let curr_inst_is_alive = todo!();
 
         todo!("calculate DEF and USE, and then update pre using DEF and USE sets")
