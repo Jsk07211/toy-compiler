@@ -64,53 +64,63 @@ impl AbstractEnv for Env {
         let mut def_set = Set::new();
         let mut use_set = Set::new();
 
+        // The DEF set is {lbl2.7}.
+        // The USE set is {lbl1.2, lbl3.1} ∪ {lbl2.4} = {lbl1.2, lbl2.4, lbl3.1}.
+
         match inst {
             AllocArray { lhs, amt, .. } => {
-                def_set.insert(lhs);
-                use_set.insert(amt);
+                def_set.extend(reaching_defs.get(lhs).0);
+                use_set.extend(reaching_defs.get(amt).0);
             }
             AllocSingle { lhs, .. } => {
-                def_set.insert(lhs);
+                def_set.extend(reaching_defs.get(lhs).0);
             }
             Arith {
                 lhs, left, right, ..
             } => {
-                def_set.insert(lhs);
-                use_set.extend([left, right]);
+                def_set.extend(reaching_defs.get(lhs).0);
+                use_set.extend(reaching_defs.get(left).0);
+                use_set.extend(reaching_defs.get(right).0);
             }
             Call { lhs, args, .. } => {
                 if let Some(lhs) = lhs {
-                    def_set.insert(lhs);
+                    def_set.extend(reaching_defs.get(lhs).0);
                 }
 
-                use_set.extend(args);
+                for arg in args {
+                    use_set.extend(reaching_defs.get(arg).0);
+                }
             }
             Cmp {
                 lhs, left, right, ..
             } => {
-                def_set.insert(lhs);
-                use_set.extend([left, right]);
+                def_set.extend(reaching_defs.get(lhs).0);
+                use_set.extend(reaching_defs.get(left).0);
+                use_set.extend(reaching_defs.get(right).0);
             }
             Const { lhs, .. } => {
-                def_set.insert(lhs);
+                def_set.extend(reaching_defs.get(lhs).0);
             }
             Copy { lhs, rhs } => {
-                def_set.insert(lhs);
-                use_set.insert(rhs);
+                def_set.extend(reaching_defs.get(lhs).0);
+                use_set.extend(reaching_defs.get(rhs).0);
             }
             Gep { lhs, src, idx, .. } => {
-                def_set.insert(lhs);
-                use_set.extend([src, idx]);
+                def_set.extend(reaching_defs.get(lhs).0);
+                use_set.extend(reaching_defs.get(src).0);
+                use_set.extend(reaching_defs.get(idx).0);
             }
             Gfp { lhs, src, .. } => {
-                def_set.insert(lhs);
-                use_set.insert(src);
+                def_set.extend(reaching_defs.get(lhs).0);
+                use_set.extend(reaching_defs.get(src).0);
             }
             Load { lhs, src } => {
-                use_set.extend([lhs, src]);
+                use_set.extend(reaching_defs.get(lhs).0);
+                use_set.extend(reaching_defs.get(src).0);
             }
             Store { dst, op } => {
-                use_set.extend([dst, op]);
+                use_set.extend(reaching_defs.get(dst).0);
+                use_set.extend(reaching_defs.get(op).0);
             }
         }
 
