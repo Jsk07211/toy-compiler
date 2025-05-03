@@ -301,8 +301,6 @@ pub fn backward_analysis<A: AbstractEnv + Display>(
         }
 
         // 4. Compute per-instruction post states.
-
-        // FIXME: Am I supposed to reverse something?
         let mut post_states = vec![];
         post_states.extend(pre_states);
         post_states.push(exit_state.clone());

@@ -35,6 +35,8 @@ pub fn analyze(program: &Program, func: Id) -> (Map<Id, Env>, Map<InstId, Env>) 
     let reaching_defs = Rc::new(super::reaching_defs::analyze(program, func.clone()).1);
     let f = &program.functions()[&func];
 
+    // println!("defs: {reaching_defs:#?}");
+
     let bottom = Env {
         reaching_defs,
         live_defs: Set::new(),
@@ -62,52 +64,46 @@ impl AbstractEnv for Env {
         let reaching_defs = &self.reaching_defs.as_ref()[id];
 
         let mut def_set = Set::new();
-        let mut use_set = Set::new();
+        let mut uses = Set::new();
 
+        // fixme get id of lhs to lookup in reaching defs
         match inst {
             AllocArray { amt, .. } => {
                 def_set.insert(*id);
-                use_set.extend(reaching_defs.get(amt).0);
+                uses.insert(amt);
             }
             Arith { left, right, .. } => {
                 def_set.insert(*id);
-                use_set.extend(reaching_defs.get(left).0);
-                use_set.extend(reaching_defs.get(right).0);
+                uses.extend([left, right]);
             }
             Call { lhs, args, .. } => {
                 if lhs.is_some() {
                     def_set.insert(*id);
                 }
 
-                for arg in args {
-                    use_set.extend(reaching_defs.get(arg).0);
-                }
+                uses.extend(args);
             }
             Cmp { left, right, .. } => {
                 def_set.insert(*id);
-                use_set.extend(reaching_defs.get(left).0);
-                use_set.extend(reaching_defs.get(right).0);
+                uses.extend([left, right]);
             }
             Copy { rhs, .. } => {
                 def_set.insert(*id);
-                use_set.extend(reaching_defs.get(rhs).0);
+                uses.insert(rhs);
             }
             Gep { src, idx, .. } => {
                 def_set.insert(*id);
-                use_set.extend(reaching_defs.get(src).0);
-                use_set.extend(reaching_defs.get(idx).0);
+                uses.extend([src, idx]);
             }
             Gfp { src, .. } => {
                 def_set.insert(*id);
-                use_set.extend(reaching_defs.get(src).0);
+                uses.insert(src);
             }
             Load { lhs, src } => {
-                use_set.extend(reaching_defs.get(lhs).0);
-                use_set.extend(reaching_defs.get(src).0);
+                uses.extend([lhs, src]);
             }
             Store { dst, op } => {
-                use_set.extend(reaching_defs.get(dst).0);
-                use_set.extend(reaching_defs.get(op).0);
+                uses.extend([dst, op]);
             }
             _ => {
                 def_set.insert(*id);
@@ -115,18 +111,17 @@ impl AbstractEnv for Env {
         }
 
         // see if the current instruction is useful
-        let curr_inst_is_alive = def_set.is_subset(&self.live_defs)
-            || inst.is_store()
-            || inst.is_gep()
-            || inst.is_call();
+        let curr_inst_is_alive =
+            self.live_defs.contains(id) || inst.is_store() || inst.is_gep() || inst.is_call();
 
         if !curr_inst_is_alive {
-            use_set.clear();
+            uses.clear();
         }
 
         // pre = (post ∖ DEF) ∪ USE
-        self.live_defs = self.live_defs.intersection(&def_set).copied().collect();
-        self.live_defs = self.live_defs.union(&use_set).copied().collect();
+        self.live_defs.remove(id);
+        self.live_defs
+            .extend(uses.into_iter().flat_map(|x| reaching_defs.get(x).0));
 
         println!("live defs: {:?}", self.live_defs);
     }
@@ -153,15 +148,19 @@ impl AbstractEnv for Env {
         let mut analyze = self.clone();
         let mut pre_states = vec![];
 
-        for (line, inst) in bb.insts.iter().enumerate() {
+        analyze.curr_inst_id = Some((bb.lbl, bb.insts.len()));
+        analyze.analyze_term(&bb.term);
+
+        for (line, inst) in bb.insts.iter().enumerate().rev() {
             analyze.curr_inst_id = Some((bb.lbl, line));
+            // println!("{:?}: {inst:?}", analyze.curr_inst_id.unwrap());
             analyze.analyze_inst(inst);
             pre_states.push(analyze.clone());
         }
 
-        analyze.curr_inst_id = Some((bb.lbl, bb.insts.len()));
-        let successors = analyze.analyze_term(&bb.term);
+        // Analyzed in reverse, restore order
+        pre_states.reverse();
 
-        (pre_states, successors)
+        (pre_states, Set::new())
     }
 }
