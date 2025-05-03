@@ -8,7 +8,6 @@ use to_vec::ToVec;
 
 use crate::middle::lir::*;
 use crate::{Map, Set};
-use std::collections::VecDeque;
 use std::fmt::Display;
 
 pub mod constant_prop;
@@ -42,6 +41,7 @@ impl Cfg {
     /// construct a Cfg from the given function's basic blocks.
     pub fn new(function: &Function) -> Self {
         let entry = id("entry");
+
         let exits = function
             .body
             .iter()
@@ -51,7 +51,6 @@ impl Cfg {
 
         let mut succ_edges: Map<Id, Set<Id>> = Map::new();
 
-        // TODO: Will there be any other kinds of nodes without predecessors? Probably not?
         // entry will never have a predecessor
         let mut pred_edges: Map<Id, Set<Id>> = Map::from([(entry, Set::new())]);
 
@@ -63,13 +62,7 @@ impl Cfg {
             };
 
             for succ in &successors {
-                if let Some(pred_set) = pred_edges.get_mut(succ) {
-                    // Successor has multiple predecessors
-                    pred_set.insert(id);
-                } else {
-                    // First time encountering successor block
-                    pred_edges.insert(*succ, Set::from([id]));
-                }
+                pred_edges.entry(*succ).or_insert(Set::from([id]));
             }
 
             // Each id is only visited once;
@@ -294,19 +287,22 @@ pub fn backward_analysis<A: AbstractEnv + Display>(
     while let Some(bb_id) = worklist.pop() {
         let bb = &f.body[&bb_id];
         let post_state = post_bbs[&bb_id].clone();
-        let (pre_states, predecessors) = post_state.analyze_bb(bb);
+        let (pre_states, _) = post_state.analyze_bb(bb);
+        let predecessors = cfg.pred_edges.get(&bb_id).expect("expected pred block");
         let pre_entry = pre_states.first().unwrap_or(&post_state);
 
         for prev in predecessors {
-            let seen = post_bbs.contains_key(&prev);
-            let post_prev = post_bbs.entry(prev).or_insert(bottom_state.clone());
+            let seen = post_bbs.contains_key(prev);
+            let post_prev = post_bbs.entry(*prev).or_insert(bottom_state.clone());
 
             if post_prev.join_with(pre_entry) || !seen {
-                worklist.push(prev);
+                worklist.push(*prev);
             }
         }
 
         // 4. Compute per-instruction post states.
+
+        // FIXME: Am I supposed to reverse something?
         let mut post_states = vec![];
         post_states.extend(pre_states);
         post_states.push(exit_state.clone());

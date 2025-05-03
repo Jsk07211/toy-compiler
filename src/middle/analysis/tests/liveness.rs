@@ -347,6 +347,8 @@ fn simple_store() {
 
     let result = liveness::analyze(&program, id("test"));
 
+    println!("result: {:?}", result.0);
+
     collapsed_eq!(pretty_print(&result.0[&id("entry")]).as_str(), expected);
 }
 

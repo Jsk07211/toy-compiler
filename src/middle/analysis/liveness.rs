@@ -64,54 +64,41 @@ impl AbstractEnv for Env {
         let mut def_set = Set::new();
         let mut use_set = Set::new();
 
-        // The DEF set is {lbl2.7}.
-        // The USE set is {lbl1.2, lbl3.1} ∪ {lbl2.4} = {lbl1.2, lbl2.4, lbl3.1}.
-
         match inst {
-            AllocArray { lhs, amt, .. } => {
-                def_set.extend(reaching_defs.get(lhs).0);
+            AllocArray { amt, .. } => {
+                def_set.insert(*id);
                 use_set.extend(reaching_defs.get(amt).0);
             }
-            AllocSingle { lhs, .. } => {
-                def_set.extend(reaching_defs.get(lhs).0);
-            }
-            Arith {
-                lhs, left, right, ..
-            } => {
-                def_set.extend(reaching_defs.get(lhs).0);
+            Arith { left, right, .. } => {
+                def_set.insert(*id);
                 use_set.extend(reaching_defs.get(left).0);
                 use_set.extend(reaching_defs.get(right).0);
             }
             Call { lhs, args, .. } => {
-                if let Some(lhs) = lhs {
-                    def_set.extend(reaching_defs.get(lhs).0);
+                if lhs.is_some() {
+                    def_set.insert(*id);
                 }
 
                 for arg in args {
                     use_set.extend(reaching_defs.get(arg).0);
                 }
             }
-            Cmp {
-                lhs, left, right, ..
-            } => {
-                def_set.extend(reaching_defs.get(lhs).0);
+            Cmp { left, right, .. } => {
+                def_set.insert(*id);
                 use_set.extend(reaching_defs.get(left).0);
                 use_set.extend(reaching_defs.get(right).0);
             }
-            Const { lhs, .. } => {
-                def_set.extend(reaching_defs.get(lhs).0);
-            }
-            Copy { lhs, rhs } => {
-                def_set.extend(reaching_defs.get(lhs).0);
+            Copy { rhs, .. } => {
+                def_set.insert(*id);
                 use_set.extend(reaching_defs.get(rhs).0);
             }
-            Gep { lhs, src, idx, .. } => {
-                def_set.extend(reaching_defs.get(lhs).0);
+            Gep { src, idx, .. } => {
+                def_set.insert(*id);
                 use_set.extend(reaching_defs.get(src).0);
                 use_set.extend(reaching_defs.get(idx).0);
             }
-            Gfp { lhs, src, .. } => {
-                def_set.extend(reaching_defs.get(lhs).0);
+            Gfp { src, .. } => {
+                def_set.insert(*id);
                 use_set.extend(reaching_defs.get(src).0);
             }
             Load { lhs, src } => {
@@ -122,21 +109,26 @@ impl AbstractEnv for Env {
                 use_set.extend(reaching_defs.get(dst).0);
                 use_set.extend(reaching_defs.get(op).0);
             }
+            _ => {
+                def_set.insert(*id);
+            }
         }
 
         // see if the current instruction is useful
-        // An instruction is useful if one of the following is true:
-        // The value it defines is alive: DEF ⊆ post.
-        // It has observable side effects:
-        //     It is a $store instruction.
-        //         It writes to a memory address that could be accessed from outside the function.
-        //     It is a $gep instruction with bounds checking.
-        //         This is because bounds checking can fail, and out-of-bounds array access should crash the program. Removing $gep instructions would mean that out-of-bounds access becomes undefined behavior (it'd either crash the program or never gets executed).
-        //     It is a $call instruction. The callee may perform effects like printing to the console.
-        //     It is a terminal.
-        let curr_inst_is_alive = todo!();
+        let curr_inst_is_alive = def_set.is_subset(&self.live_defs)
+            || inst.is_store()
+            || inst.is_gep()
+            || inst.is_call();
 
-        todo!("calculate DEF and USE, and then update pre using DEF and USE sets")
+        if !curr_inst_is_alive {
+            use_set.clear();
+        }
+
+        // pre = (post ∖ DEF) ∪ USE
+        self.live_defs = self.live_defs.intersection(&def_set).copied().collect();
+        self.live_defs = self.live_defs.union(&use_set).copied().collect();
+
+        println!("live defs: {:?}", self.live_defs);
     }
 
     fn analyze_term(&mut self, term: &Terminal) -> Set<Id> {
@@ -158,6 +150,18 @@ impl AbstractEnv for Env {
     }
 
     fn analyze_bb(&self, bb: &Block) -> (Vec<Self>, Set<Id>) {
-        todo!("the second return value can be just an empty set")
+        let mut analyze = self.clone();
+        let mut pre_states = vec![];
+
+        for (line, inst) in bb.insts.iter().enumerate() {
+            analyze.curr_inst_id = Some((bb.lbl, line));
+            analyze.analyze_inst(inst);
+            pre_states.push(analyze.clone());
+        }
+
+        analyze.curr_inst_id = Some((bb.lbl, bb.insts.len()));
+        let successors = analyze.analyze_term(&bb.term);
+
+        (pre_states, successors)
     }
 }
