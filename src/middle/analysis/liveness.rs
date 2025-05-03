@@ -63,40 +63,28 @@ impl AbstractEnv for Env {
         let id = self.curr_inst_id.as_ref().unwrap();
         let reaching_defs = &self.reaching_defs.as_ref()[id];
 
-        let mut def_set = Set::new();
         let mut uses = Set::new();
 
-        // fixme get id of lhs to lookup in reaching defs
         match inst {
             AllocArray { amt, .. } => {
-                def_set.insert(*id);
                 uses.insert(amt);
             }
             Arith { left, right, .. } => {
-                def_set.insert(*id);
                 uses.extend([left, right]);
             }
-            Call { lhs, args, .. } => {
-                if lhs.is_some() {
-                    def_set.insert(*id);
-                }
-
+            Call { args, .. } => {
                 uses.extend(args);
             }
             Cmp { left, right, .. } => {
-                def_set.insert(*id);
                 uses.extend([left, right]);
             }
             Copy { rhs, .. } => {
-                def_set.insert(*id);
                 uses.insert(rhs);
             }
             Gep { src, idx, .. } => {
-                def_set.insert(*id);
                 uses.extend([src, idx]);
             }
             Gfp { src, .. } => {
-                def_set.insert(*id);
                 uses.insert(src);
             }
             Load { lhs, src } => {
@@ -105,9 +93,7 @@ impl AbstractEnv for Env {
             Store { dst, op } => {
                 uses.extend([dst, op]);
             }
-            _ => {
-                def_set.insert(*id);
-            }
+            _ => (),
         }
 
         // see if the current instruction is useful
@@ -150,11 +136,18 @@ impl AbstractEnv for Env {
 
         analyze.curr_inst_id = Some((bb.lbl, bb.insts.len()));
         analyze.analyze_term(&bb.term);
+        pre_states.push(analyze.clone());
 
         for (line, inst) in bb.insts.iter().enumerate().rev() {
             analyze.curr_inst_id = Some((bb.lbl, line));
-            // println!("{:?}: {inst:?}", analyze.curr_inst_id.unwrap());
+
+            println!("{:?}: {inst:?}", analyze.curr_inst_id.unwrap());
             analyze.analyze_inst(inst);
+
+            // if line == 0 {
+            //     break
+            // }
+
             pre_states.push(analyze.clone());
         }
 

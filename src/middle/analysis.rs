@@ -287,7 +287,7 @@ pub fn backward_analysis<A: AbstractEnv + Display>(
     while let Some(bb_id) = worklist.pop() {
         let bb = &f.body[&bb_id];
         let post_state = post_bbs[&bb_id].clone();
-        let (pre_states, _) = post_state.analyze_bb(bb);
+        let (mut pre_states, _) = post_state.analyze_bb(bb);
         let predecessors = cfg.pred_edges.get(&bb_id).expect("expected pred block");
         let pre_entry = pre_states.first().unwrap_or(&post_state);
 
@@ -301,13 +301,12 @@ pub fn backward_analysis<A: AbstractEnv + Display>(
         }
 
         // 4. Compute per-instruction post states.
-        let mut post_states = vec![];
-        post_states.extend(pre_states);
-        post_states.push(exit_state.clone());
+        pre_states.push(exit_state.clone());
 
         post_insns.extend(
-            post_states
+            pre_states
                 .into_iter()
+                .skip(1) // pre_state of first line is post_state of prev block
                 .enumerate()
                 .map(|(line, state)| ((bb_id, line), state))
                 .collect::<Vec<_>>(),
