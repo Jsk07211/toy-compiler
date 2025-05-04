@@ -61,8 +61,13 @@ impl Cfg {
                 Terminal::Ret(_) => Set::new(),
             };
 
-            for succ in &successors {
-                pred_edges.entry(*succ).or_insert(Set::from([id]));
+            for successor in &successors {
+                pred_edges
+                    .entry(*successor)
+                    .and_modify(|predecessors| {
+                        predecessors.insert(id);
+                    })
+                    .or_insert(Set::from([id]));
             }
 
             // Each id is only visited once;
@@ -289,6 +294,7 @@ pub fn backward_analysis<A: AbstractEnv + Display>(
         let post_state = post_bbs[&bb_id].clone();
         let (mut pre_states, _) = post_state.analyze_bb(bb);
         let predecessors = cfg.pred_edges.get(&bb_id).expect("expected pred block");
+
         let pre_entry = pre_states.first().unwrap_or(&post_state);
 
         for prev in predecessors {

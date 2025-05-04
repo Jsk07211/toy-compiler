@@ -51,10 +51,10 @@ pub fn analyze(program: &Program, func: Id) -> (Map<Id, Env>, Map<InstId, Env>) 
 impl AbstractEnv for Env {
     fn join_with(&mut self, rhs: &Self) -> bool {
         let size = self.live_defs.len();
-        self.live_defs = self.live_defs.union(&rhs.live_defs).copied().collect();
+        self.live_defs.extend(&rhs.live_defs);
 
         // Check if new elements were added from the union
-        size == self.live_defs.len()
+        size != self.live_defs.len()
     }
 
     fn analyze_inst(&mut self, inst: &Inst) {
@@ -63,38 +63,18 @@ impl AbstractEnv for Env {
         let id = self.curr_inst_id.as_ref().unwrap();
         let reaching_defs = &self.reaching_defs.as_ref()[id];
 
-        let mut uses = Set::new();
-
-        match inst {
-            AllocArray { amt, .. } => {
-                uses.insert(amt);
-            }
-            Arith { left, right, .. } => {
-                uses.extend([left, right]);
-            }
-            Call { args, .. } => {
-                uses.extend(args);
-            }
-            Cmp { left, right, .. } => {
-                uses.extend([left, right]);
-            }
-            Copy { rhs, .. } => {
-                uses.insert(rhs);
-            }
-            Gep { src, idx, .. } => {
-                uses.extend([src, idx]);
-            }
-            Gfp { src, .. } => {
-                uses.insert(src);
-            }
-            Load { lhs, src } => {
-                uses.extend([lhs, src]);
-            }
-            Store { dst, op } => {
-                uses.extend([dst, op]);
-            }
-            _ => (),
-        }
+        let mut uses = match inst {
+            AllocArray { amt, .. } => vec![amt],
+            Arith { left, right, .. } => vec![left, right],
+            Call { args, .. } => args.iter().by_ref().collect(),
+            Cmp { left, right, .. } => vec![left, right],
+            Copy { rhs, .. } => vec![rhs],
+            Gep { src, idx, .. } => vec![src, idx],
+            Gfp { src, .. } => vec![src],
+            Load { lhs, src } => vec![lhs, src],
+            Store { dst, op } => vec![dst, op],
+            _ => vec![],
+        };
 
         // see if the current instruction is useful
         let curr_inst_is_alive =
@@ -108,8 +88,6 @@ impl AbstractEnv for Env {
         self.live_defs.remove(id);
         self.live_defs
             .extend(uses.into_iter().flat_map(|x| reaching_defs.get(x).0));
-
-        println!("live defs: {:?}", self.live_defs);
     }
 
     fn analyze_term(&mut self, term: &Terminal) -> Set<Id> {
@@ -132,22 +110,15 @@ impl AbstractEnv for Env {
 
     fn analyze_bb(&self, bb: &Block) -> (Vec<Self>, Set<Id>) {
         let mut analyze = self.clone();
-        let mut pre_states = vec![];
 
         analyze.curr_inst_id = Some((bb.lbl, bb.insts.len()));
         analyze.analyze_term(&bb.term);
-        pre_states.push(analyze.clone());
+
+        let mut pre_states = vec![analyze.clone()];
 
         for (line, inst) in bb.insts.iter().enumerate().rev() {
             analyze.curr_inst_id = Some((bb.lbl, line));
-
-            println!("{:?}: {inst:?}", analyze.curr_inst_id.unwrap());
             analyze.analyze_inst(inst);
-
-            // if line == 0 {
-            //     break
-            // }
-
             pre_states.push(analyze.clone());
         }
 
