@@ -53,13 +53,41 @@ fn live_vars(func: &Function) -> Set<Id> {
     fn vars_in_inst(i: &Inst) -> Vec<&Id> {
         use Inst::*;
 
-        todo!("return variables mentioned in this instruction")
+        match i {
+            AllocArray { lhs, amt, .. } => vec![lhs, amt],
+            AllocSingle { lhs, .. } => vec![lhs],
+            Arith {
+                lhs, left, right, ..
+            } => vec![lhs, left, right],
+            Call { lhs, args, .. } => {
+                let mut vars: Vec<&Id> = args.iter().collect();
+
+                if let Some(lhs) = lhs {
+                    vars.push(lhs);
+                }
+
+                vars
+            }
+            Cmp {
+                lhs, left, right, ..
+            } => vec![lhs, left, right],
+            Const { lhs, .. } => vec![lhs],
+            Copy { lhs, rhs } => vec![lhs, rhs],
+            Gep { lhs, src, idx, .. } => vec![lhs, src, idx],
+            Gfp { lhs, src, .. } => vec![lhs, src],
+            Load { lhs, src } => vec![lhs, src],
+            Store { dst, op } => vec![dst, op],
+        }
     }
 
     fn vars_in_term(t: &Terminal) -> Option<&Id> {
         use Terminal::*;
 
-        todo!("return variables mentioned in this terminal")
+        match t {
+            Branch { guard, .. } => Some(guard),
+            Ret(exp) => Some(exp),
+            _ => None,
+        }
     }
 
     todo!("use the helpers above to collect the variables used in all instructions")
