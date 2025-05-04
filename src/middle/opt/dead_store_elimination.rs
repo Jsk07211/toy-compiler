@@ -90,5 +90,16 @@ fn live_vars(func: &Function) -> Set<Id> {
         }
     }
 
-    todo!("use the helpers above to collect the variables used in all instructions")
+    let mut vars: Set<Id> = Set::new();
+    for bb in func.body.values() {
+        for inst in &bb.insts {
+            vars.extend(vars_in_inst(inst));
+        }
+
+        if let Some(var) = vars_in_term(&bb.term) {
+            vars.insert(*var);
+        }
+    }
+
+    vars
 }
