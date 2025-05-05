@@ -32,7 +32,7 @@ impl Display for Env {
 
 /// Performs the analysis: use `backward_analysis` to implement this.
 pub fn analyze(program: &Program, func: Id) -> (Map<Id, Env>, Map<InstId, Env>) {
-    let reaching_defs = Rc::new(super::reaching_defs::analyze(program, func.clone()).1);
+    let reaching_defs = Rc::new(super::reaching_defs::analyze(program, func).1);
     let f = &program.functions()[&func];
 
     // println!("defs: {reaching_defs:#?}");
@@ -93,7 +93,7 @@ impl AbstractEnv for Env {
     fn analyze_term(&mut self, term: &Terminal) -> Set<Id> {
         use Terminal::*;
 
-        let uses = match term.clone() {
+        let uses = match *term {
             Branch { guard, .. } => vec![guard],
             Ret(op) => vec![op],
             Jump(_) => vec![],

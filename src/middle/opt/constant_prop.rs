@@ -1,7 +1,5 @@
 //! Constant folding & propagation optimization.
 
-use to_vec::ToVec;
-
 use super::*;
 use crate::middle::analysis::{constant_prop::*, *};
 use crate::middle::lir::*;
@@ -13,8 +11,8 @@ pub fn constant_prop(mut program: Program) -> Program {
         .functions
         .iter()
         .map(|(id, f)| {
-            let (pre_bb, pre_inst) = analyze(&program, id.clone());
-            (id.clone(), constant_prop_func(pre_bb, pre_inst, f))
+            let (pre_bb, pre_inst) = analyze(&program, *id);
+            (*id, constant_prop_func(pre_bb, pre_inst, f))
         })
         .collect();
     program

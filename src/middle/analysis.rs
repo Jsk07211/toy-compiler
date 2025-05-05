@@ -178,7 +178,7 @@ impl<A: AbstractValue> PointwiseEnv<A> {
 
     // insert a value for a variable.
     fn insert(&mut self, key: &Id, val: &A) {
-        self.values.insert(key.clone(), val.clone());
+        self.values.insert(*key, val.clone());
     }
 }
 

@@ -40,12 +40,12 @@ pub fn dump_cfg(cfg: &Cfg, f: &Function, graph_type_and_name: &str) -> String {
             continue;
         }
 
-        visited.insert(bb.clone());
+        visited.insert(bb);
         gen_node(&bb);
 
         for next in cfg.succ(&bb) {
             gen_edge(&bb, next);
-            worklist.push(next.clone());
+            worklist.push(*next);
         }
     }
 
@@ -66,11 +66,11 @@ pub fn dump_cfg(cfg: &Cfg, f: &Function, graph_type_and_name: &str) -> String {
         if visited.contains(&bb) {
             continue;
         }
-        visited.insert(bb.clone());
+        visited.insert(bb);
 
         for next in cfg.pred(&bb) {
             gen_edge(&bb, next);
-            worklist.push(next.clone());
+            worklist.push(*next);
         }
     }
 

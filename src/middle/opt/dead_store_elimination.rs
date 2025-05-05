@@ -12,8 +12,8 @@ pub fn dead_store_elim(mut program: Program) -> Program {
         .functions
         .iter()
         .map(|(id, f)| {
-            let (post_bb, post_inst) = analyze(&program, id.clone());
-            (id.clone(), dse_func(post_bb, post_inst, f))
+            let (post_bb, post_inst) = analyze(&program, *id);
+            (*id, dse_func(post_bb, post_inst, f))
         })
         .collect();
     program
@@ -28,7 +28,7 @@ fn dse_func(_post_bb: Map<Id, Env>, post_inst: Map<InstId, Env>, func: &Function
     // FIXME: What do I use post_bb for?
 
     let mut live_insts: Set<InstId> = Set::new();
-    for (_, bb) in &func.body {
+    for bb in func.body.values() {
         for (i, _) in bb.insts.iter().enumerate() {
             let inst_id = (bb.lbl, i);
             live_insts.extend(post_inst.get(&inst_id).unwrap().live_defs.clone());
@@ -37,8 +37,6 @@ fn dse_func(_post_bb: Map<Id, Env>, post_inst: Map<InstId, Env>, func: &Function
 
     // dead store elimination
     for block in func.body.values_mut() {
-        use Inst::*;
-
         block.insts = std::mem::take(&mut block.insts)
             .into_iter()
             .enumerate()
