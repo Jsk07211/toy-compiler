@@ -20,19 +20,12 @@ pub fn dead_store_elim(mut program: Program) -> Program {
 }
 
 /// Dead store elimination for a single function
-fn dse_func(post_bb: Map<Id, Env>, post_inst: Map<InstId, Env>, func: &Function) -> Function {
-    // todo!("remove unused variables")
-
+fn dse_func(_post_bb: Map<Id, Env>, post_inst: Map<InstId, Env>, func: &Function) -> Function {
     let mut func = func.clone();
 
     // FIXME: Do I always need to clone?
     // FIXME: How do I use a flatmap
-
-    // post <- liveness analysis results (post states)
-    // live_insts <- ∅
-    // for bb in function.blocks:
-    //     for inst in bb:
-    //         live_insts ∪= post[bb.inst]
+    // FIXME: What do I use post_bb for?
 
     let mut live_insts: Set<InstId> = Set::new();
     for (_, bb) in &func.body {
@@ -58,11 +51,8 @@ fn dse_func(post_bb: Map<Id, Env>, post_inst: Map<InstId, Env>, func: &Function)
             .collect();
     }
 
-    // Eg. x = $arith add _const_3 _const_4 -> x = $copy _const_7
-    // So we could remove _const_3 and _const_4
     let live_vars = live_vars(&func);
-    // TODO: What does this even mean
-    todo!("remove variables that are not mentioned in the body");
+    func.locals.retain(|local, _| live_vars.contains(local));
 
     func
 }
