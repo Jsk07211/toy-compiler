@@ -142,6 +142,9 @@ fn constant_prop_block(
         use Inst::*;
 
         match inst {
+            AllocArray { amt, .. } => {
+                update_value(amt, pre, consts);
+            }
             Arith { left, right, .. } => {
                 update_value(left, pre, consts);
                 update_value(right, pre, consts);
@@ -155,6 +158,14 @@ fn constant_prop_block(
                 update_value(left, pre, consts);
                 update_value(right, pre, consts);
             }
+            // Const { lhs, rhs } => todo!(),
+            // Copy { lhs, rhs } => todo!(),
+            Gep { idx, .. } => {
+                update_value(idx, pre, consts);
+            }
+            // Gfp { lhs, src, sid, fld } => todo!(),
+            // Load { lhs, src } => todo!(),
+            // Store { dst, op } => todo!(),
             _ => (),
         }
     }
